@@ -126,11 +126,11 @@ function barnWall(g, t, X, Y, unit, rnd) {
   g.strokeStyle = fabric(t.far, 'felt'); g.lineWidth = 0.4; g.stroke(door); line(g, g.strokeStyle, 0.24, [wx, wy - 1.8], [wx, wy + 1.8]); line(g, g.strokeStyle, 0.24, [wx - 1.8, wy + 0.2], [wx + 1.8, wy + 0.2]);
   g.lineCap = 'butt';
   for (const y of [Y * 0.06, Y * 0.46]) line(g, fabric(t.far, 'felt'), 0.75, [-1, y], [X + 1, y]); // beams
-  line(g, fabric(t.far, 'felt'), 0.55, [X * 0.06, Y * 0.46], [X * 0.3, Y * 0.06]);
+  line(g, fabric(t.far, 'felt'), 0.55, [X * -0.02, Y * 0.46], [X * 0.2, Y * 0.06]);
   noShadow(g); g.setLineDash([0.2, 0.16]);
   for (const y of [Y * 0.06, Y * 0.46]) for (const d of [-0.24, 0.24]) line(g, shade(t.far, 55), 0.05, [0, y + d], [X, y + d]);
   g.setLineDash([]); g.lineCap = 'round';
-  const lx = X * 0.4, ly = Y * 0.3, glow = g.createRadialGradient(lx, ly, 0.1, lx, ly, 3.6); // a lantern on a thread
+  const lx = X * 0.27, ly = Y * 0.27, glow = g.createRadialGradient(lx, ly, 0.1, lx, ly, 3.6); // a lantern on a thread
   glow.addColorStop(0, 'rgba(255,214,120,.75)'); glow.addColorStop(1, 'rgba(255,190,90,0)');
   g.fillStyle = glow; g.fillRect(lx - 4, ly - 4, 8, 8);
   line(g, INK, 0.07, [lx, Y * 0.06], [lx, ly - 0.7]);

@@ -1,23 +1,21 @@
 # Handover
-**Status (2026-12-25):** first playable version on branch `first-playable`: eight levels, sewing, jumping, sound, best times. All tests pass. No person has played it yet.
+**Status (2026-12-25):** 19 levels in three chapters on branch `first-playable`, not pushed. All 30 tests pass. No person has played it yet.
 
 ## Built
-- Sew first (limited thread, ends snap to nearby cloth, undo), then the button rolls by itself; Space, click or tap jumps, hold for higher. Walls turn it round, or can be jumped off. Elastic launches it.
-- After a fall it rolls again at once with the same thread. "Sew" goes back to change it. Escape does the same.
-- `src/physics.js` rules, `src/thread.js` sewing, `src/render.js` drawing, `src/main.js` screens and input, `src/config.js` all feel numbers.
-- The first plan (jump only, no drawing) had beads and falling patches; both were dropped when drawing came in.
+- Sew first (limited thread, ends snap to pegs and cloth, undo), then the button rolls by itself with one button. Three star sequins per level.
+- **1 The sewing table** (8 levels): a press jumps.
+- **2 The barn** (8 levels): thread drawn down from a peg hangs; the button grabs it and swings, a press snips it. Ends at a scarecrow wearing the coat from chapter 1.
+- **3 The music room** (3 trial levels): a press pulls the thread instead of jumping. Longer thread throws higher and sounds lower, the middle pulls hardest.
+- **Daily:** one level a day, flipped left to right, about 6% spare thread, counts only with all three stars; streak saved in the browser.
+- `src/physics.js` rules, `src/thread.js` sewing, `src/daily.js` daily, `src/render.js` drawing, `src/main.js` screens and input, `src/config.js` all feel numbers.
 
 ## Checked
-- Tests: every level finishable with its sample sewing and with six shaky versions of it, impossible without thread, impossible without pressing. Tightest press window: about 167 ms (level 7).
-- In a desktop browser at 390x844, 844x390 and 1280x800: sewing by dragging, rolling, jumping, winning, saved best time.
+- Tests, per level: finishable, all stars in one run, impossible without thread or without pressing, works with six shaky sewings, possible as a daily. Tightest press window: about 133 ms.
+- In a desktop browser at 1280x800 the bot won seven levels with three stars through the real page, the daily included. Phone sizes were looked at before the levels of chapters 2 and 3 became wide.
 
 ## Not checked
-- A real phone or tablet, Safari, Firefox, and how the sounds sound.
-- Whether it is fun, and whether the thread limits are the right size.
+- A real phone or tablet, Safari, Firefox, how it sounds, whether it is fun.
 - Sewing needs a pointer; there is no keyboard way to draw.
 
 ## Next
-1. The user plays all eight and says what feels off: jump height and speed, thread limits, level length (a run is 4 to 8 seconds).
-2. Then: more levels or longer ones, music, a real name.
-
-**Open decisions:** merge and turn on GitHub Pages (needed to play on a phone), final name.
+See `docs/queue.md`. First: the user plays all three chapters and says what feels off.
