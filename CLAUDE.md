@@ -1,10 +1,12 @@
 # One-button platformer (working title)
-A small browser platformer: the character runs alone, the player's only input is jump.
+A small browser platformer about a coat button ("Loose Button"). First you draw a path with a limited length of thread, then the button rolls by itself and your only input is jump.
 Read `docs/handover.md` first, and update it after each finished task: what's done, what's next, open decisions.
 
 ## Rules
 - Plain JavaScript modules and Canvas 2D. No build step, no dependencies.
-- One input everywhere: Space, click or a tap anywhere. Must work on a phone screen and on desktop.
+- While rolling there is one input: Space, click or a tap anywhere. Sewing is dragging. Must work on a phone screen and on desktop.
+- Look: handmade felt, denim and yarn (in the spirit of Kirby's Epic Yarn, never its characters or art), all drawn in code.
+- Feel numbers live only in `src/config.js`. Run `npm test` after changing them or a level.
 - The level test uses the same physics code as the game. Every level must be proven finishable by it.
 - Never write personal details (names, emails, home paths, addresses) in files or commits. Commit as the GitHub noreply address.
 - No Claude attribution lines in commit messages or pull requests.

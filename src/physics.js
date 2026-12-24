@@ -1,0 +1,182 @@
+// The rules of the game, with no drawing and no browser. The game and the level test both use step().
+import { HZ, FEEL as F, THREAD, SIZE, PIN } from './config.js';
+
+const DT = 1 / HZ;
+const ticks = (s) => Math.round(s * HZ);
+const COYOTE = ticks(F.coyote), BUFFER = ticks(F.buffer), GRACE = ticks(F.wallGrace);
+const EPS = 1e-6;
+
+// What happened in a step, for sound and particles.
+export const EV = { JUMP: 1, LAND: 2, TURN: 4, WALLJUMP: 8, BOUNCE: 16, DIE: 32, WIN: 64 };
+
+/* Map letters:
+   #  cloth (solid)      =  elastic (solid, launches you)      ^ v < >  pins, pointing that way
+   S  start              G  buttonhole (goal)  */
+export function parse(level) {
+  const rows = level.map;
+  const h = rows.length, w = Math.max(...rows.map((r) => r.length));
+  const L = { ...level, w, h, cells: new Array(w * h).fill('.'), pins: [], pinsNear: Array.from({ length: w }, () => []), start: null, goal: null };
+  rows.forEach((row, y) => [...row].forEach((c, x) => {
+    if ('#='.includes(c)) L.cells[y * w + x] = c;
+    else if ('^v<>'.includes(c)) {
+      const pin = { x, y, c };
+      L.pins.push(pin);
+      for (const cx of [x - 1, x, x + 1]) L.pinsNear[cx]?.push(pin);
+    }
+    else if (c === 'S') L.start = { x: x + 0.5, y: y + 1 - SIZE };
+    else if (c === 'G') L.goal = { x: x + 0.5, y: y + 0.5 };
+    else if (c !== '.') throw new Error(`${level.name}: unknown map letter "${c}" at ${x},${y}`);
+  }));
+  if (!L.start || !L.goal) throw new Error(`${level.name}: needs S and G`);
+  return withThread(L, []);
+}
+
+// The level with these sewn lines in it. Lines are kept per column of tiles, so a lookup stays cheap.
+export function withThread(L, lines) {
+  const cols = Array.from({ length: L.w }, () => []);
+  for (const pts of lines) for (let i = 1; i < pts.length; i++) {
+    const [a, b] = pts[i - 1][0] < pts[i][0] ? [pts[i - 1], pts[i]] : [pts[i], pts[i - 1]];
+    if (tooSteep(a, b)) continue;
+    const seg = { x0: a[0], y0: a[1], x1: b[0], m: (b[1] - a[1]) / (b[0] - a[0]) };
+    for (let c = Math.max(0, Math.floor(a[0] - 0.1)); c <= Math.min(L.w - 1, Math.floor(b[0] + 0.1)); c++) cols[c].push(seg);
+  }
+  return { ...L, cols };
+}
+
+export const tooSteep = (a, b) => Math.abs(b[1] - a[1]) > THREAD.maxSlope * Math.abs(b[0] - a[0]);
+
+export function newState(L, down = false) {
+  return {
+    t: 0, x: L.start.x, y: L.start.y, vy: 0, dir: 1, ground: true, coyote: 0, buf: 0, down,
+    slope: 0,               // of the thread underfoot
+    rising: false,          // in a jump that letting go can still cut short
+    wall: 0, grace: 0, wallDir: 0,
+    status: 'run', ev: 0,
+  };
+}
+
+export function cellAt(L, cx, cy) {
+  if (cx < 0 || cx >= L.w) return '#'; // the level's sides are walls
+  return cy < 0 || cy >= L.h ? '.' : L.cells[cy * L.w + cx];
+}
+
+function blocked(L, x, y) {
+  const x1 = Math.floor(x + SIZE - EPS), y1 = Math.floor(y + SIZE - EPS);
+  for (let cy = Math.floor(y - SIZE + EPS); cy <= y1; cy++)
+    for (let cx = Math.floor(x - SIZE + EPS); cx <= x1; cx++)
+      if (cellAt(L, cx, cy) !== '.') return true;
+  return false;
+}
+
+// The thread to stand on at x, for feet moving from (ox, of) to (x, f). Rolling follows the highest thread within
+// reach; in the air you only land by coming through it from above.
+function threadUnder(L, ox, of, x, f, rolling) {
+  let best = null;
+  const reach = Math.abs(x - ox) * THREAD.maxSlope * 1.5 + 0.03;
+  for (const g of L.cols[Math.floor(x)] || []) {
+    const y = g.y0 + g.m * (x - g.x0);
+    if (rolling) {
+      if (x < g.x0 - EPS || x > g.x1 + EPS || Math.abs(y - of) > reach) continue;
+    } else {
+      const before = of - (y + g.m * (ox - x)), after = f - y; // above is negative
+      if (before > EPS || after < 0) continue;
+      const cross = ox + (x - ox) * (before === after ? 0 : before / (before - after));
+      if (cross < g.x0 - 0.01 || cross > g.x1 + 0.01) continue;
+    }
+    if (!best || y < best.y) best = { y, m: g.m };
+  }
+  return best;
+}
+
+function launch(s, speed, ev) {
+  s.vy = -speed; s.rising = true; s.ground = false;
+  s.buf = s.coyote = s.grace = 0; s.wall = 0; s.ev |= ev;
+}
+
+const turn = (s) => { s.dir = -s.dir; s.ev |= EV.TURN; };
+
+// Moves the state on by one tick. `down` is the one button.
+export function step(L, s, down) {
+  if (s.status !== 'run') return s;
+  s.t++; s.ev = 0;
+  s.buf = down && !s.down ? BUFFER : Math.max(0, s.buf - 1);
+  s.down = down;
+
+  if (s.buf) {
+    if (s.ground || s.coyote) launch(s, F.jump, EV.JUMP);
+    else if (s.grace) { s.dir = -s.wallDir; launch(s, F.wallJump, EV.WALLJUMP); }
+  }
+  if (s.rising && !down && s.vy < 0) { s.vy *= F.cut; s.rising = false; }
+  if (s.vy >= 0) s.rising = false;
+
+  const ox = s.x, feet = s.y + SIZE, was = s.ground;
+  const nx = ox + s.dir * F.speed * DT / (was ? Math.hypot(1, s.slope) : 1);
+
+  // rolling along a thread
+  const line = was && threadUnder(L, ox, feet, nx, feet, true);
+  if (line && !blocked(L, nx, line.y - SIZE)) {
+    s.x = nx; s.y = line.y - SIZE; s.slope = line.m; s.vy = 0; s.wall = s.grace = s.coyote = 0;
+    return touch(L, s);
+  }
+  s.slope = 0;
+
+  const hang = down && Math.abs(s.vy) < F.hangSpeed;
+  s.vy = Math.min(s.vy + F.gravity * (hang ? F.hangGravity : 1) * DT, F.maxFall);
+  if (s.wall && s.vy > F.wallSlide) s.vy = F.wallSlide;
+
+  // sideways
+  s.wall = 0;
+  if (!blocked(L, nx, s.y)) {
+    if (line && line.y < feet - EPS) turn(s); // the thread runs into a ceiling here
+    else s.x = nx;
+  } else {
+    const top = Math.floor(feet - EPS) - SIZE; // standing on the cell the feet are in
+    if (s.vy >= 0 && s.y - top <= F.stepUp && !blocked(L, nx, top)) { s.x = nx; s.y = top; }
+    else {
+      s.x = s.dir > 0 ? Math.floor(nx + SIZE) - SIZE : Math.floor(nx - SIZE) + 1 + SIZE;
+      if (was) turn(s);
+      else s.wall = s.wallDir = s.dir;
+    }
+  }
+  s.grace = s.wall ? GRACE : Math.max(0, s.grace - 1);
+
+  // up and down
+  const ny = s.y + s.vy * DT, y0 = s.y + SIZE;
+  const net = !was && threadUnder(L, ox, Math.min(y0, feet), s.x, ny + SIZE, false);
+  s.ground = false;
+  if (net && !blocked(L, s.x, net.y - SIZE)) {
+    s.y = net.y - SIZE; s.slope = net.m; land(s, was);
+  } else if (!blocked(L, s.x, ny)) s.y = ny;
+  else if (s.vy > 0) {
+    const cy = Math.floor(ny + SIZE);
+    s.y = cy - SIZE;
+    if ([s.x - SIZE + EPS, s.x + SIZE - EPS].some((x) => cellAt(L, Math.floor(x), cy) === '=')) {
+      s.vy = -F.bounce; s.rising = false; s.grace = 0; s.ev |= EV.BOUNCE;
+    } else land(s, was);
+  } else {
+    const slip = [0.1, 0.2, F.nudge].flatMap((d) => [d, -d]).find((d) => !blocked(L, s.x + d, ny));
+    if (slip === undefined) { s.vy = 0; s.rising = false; }
+    else { s.x += slip; s.y = ny; }
+  }
+  s.coyote = s.ground ? 0 : was && s.vy > 0 ? COYOTE : Math.max(0, s.coyote - 1);
+  return touch(L, s);
+}
+
+function land(s, was) {
+  if (!was) s.ev |= EV.LAND;
+  s.vy = 0; s.ground = true; s.grace = 0;
+}
+
+function touch(L, s) {
+  if (s.y > L.h + 1 || L.pinsNear[Math.floor(s.x)]?.some((p) => hitsPin(p, s))) { s.status = 'dead'; s.ev |= EV.DIE; }
+  else if (Math.abs(s.x - L.goal.x) < 0.8 && Math.abs(s.y - L.goal.y) < 1.1) { s.status = 'won'; s.ev |= EV.WIN; }
+  return s;
+}
+
+// The deadly part is a narrow column in the cell, a little shorter than the drawn pin.
+function hitsPin({ x, y, c }, s) {
+  const lying = c === '<' || c === '>';
+  const cx = lying ? x + (c === '<' ? 0.6 : 0.4) : x + 0.5, cy = lying ? y + 0.5 : y + (c === '^' ? 0.6 : 0.4);
+  const hw = lying ? 0.4 : PIN, hh = lying ? PIN : 0.4, r = SIZE * 0.8;
+  return Math.abs(s.x - cx) < hw + r && Math.abs(s.y - cy) < hh + r;
+}

@@ -1,0 +1,32 @@
+// Every number that decides how the game feels. Distances are in tiles, times in seconds.
+// After a change run `npm test`: it tells you if a level became impossible or too tight.
+export const HZ = 120; // physics steps per second
+
+export const FEEL = {
+  speed: 6,            // rolling speed, also along a slope
+  jump: 18.5,          // take-off speed; a full hold rises about 3 tiles
+  gravity: 60,
+  maxFall: 20,
+  cut: 0.45,           // upward speed kept when you let go early
+  hangSpeed: 4,        // slower than this near the top of a held jump...
+  hangGravity: 0.5,    // ...and gravity is this much weaker
+  coyote: 0.09,        // you can still jump this long after rolling off an edge
+  buffer: 0.1,         // a press this early still counts when you land
+  wallJump: 17.5,
+  wallSlide: 4,        // fastest slide down a wall
+  wallGrace: 0.09,     // you can still wall-jump this long after leaving the wall
+  bounce: 27,          // elastic launches you about 6 tiles up
+  nudge: 0.35,         // slide past a ceiling corner instead of bumping it
+  stepUp: 0.3,         // just missing a ledge by this much still gets you on it
+};
+
+export const THREAD = {
+  maxSlope: 2,         // steeper thread (about 63 degrees) is too loose to roll on
+  snap: 1,             // a thread end this close to a cloth top gets sewn to it
+  stitch: 0.4,         // distance between the points of a sewn line
+};
+
+export const SIZE = 0.36;      // half the button's collision box
+export const PIN = 0.26;       // half the width of a pin's deadly part
+export const RESPAWN = 0.4;    // from dying to rolling again
+export const MIN_WINDOW = 0.1; // the bot test fails if a level needs a press more exact than this
