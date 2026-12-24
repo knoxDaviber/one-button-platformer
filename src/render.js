@@ -1,12 +1,15 @@
 // Draws everything as cloth: woven patterns, felt cut-outs with soft shadows, stitches and yarn. No image files.
 import { SIZE } from './config.js';
-import { cellAt, tooSteep } from './physics.js';
+import { cellAt, tooSteep, hangs } from './physics.js';
 
 export const THEMES = {
   meadow: { sky: '#86cfd9', far: '#62b9b4', near: '#43a077', body: '#b58a5e', trim: '#86c94f', hem: '#2c6b4c' },
   orchard: { sky: '#f4dfb6', far: '#e8bd7c', near: '#d3975a', body: '#83628a', trim: '#4fae9b', hem: '#5d3f63' },
   lace: { sky: '#c3d0ea', far: '#a2b4dc', near: '#8298cb', body: '#6d7199', trim: '#f0e9d8', hem: '#4b5482' },
   denim: { sky: '#22356a', far: '#38528f', near: '#5470aa', body: '#c4bcab', trim: '#62b26c', hem: '#16224a' },
+  barn: { sky: '#c08a55', far: '#8f5b36', near: '#e6bf5f', body: '#7d4b3c', trim: '#f2d16b', hem: '#43281f', weave: 'corduroy', scene: 'barn', pane: '#8fd0dc', edge: 'straw' },
+  night: { sky: '#55507f', far: '#3b3761', near: '#a98f5c', body: '#6a4a63', trim: '#e2bf69', hem: '#241f40', weave: 'corduroy', scene: 'barn', pane: '#1f2f63', edge: 'straw' },
+  music: { sky: '#6b2f5c', far: '#93406f', near: '#4a2147', body: '#2f7376', trim: '#e9bd55', hem: '#2a1330', weave: 'corduroy', scene: 'stage' },
 };
 const YARN = '#e2476c', GOLD = '#f6bd3a', INK = '#2b2540', DANGER = '#d8382f';
 const LAPEL = '#7f2736';
@@ -26,7 +29,7 @@ function dice(seed) { // the same scenery every time
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-// A woven tile in one colour. weave: 'denim' (diagonal), 'linen' (over and under) or 'felt' (fluffy).
+// A woven tile in one colour. weave: 'denim' (diagonal), 'linen' (over and under), 'corduroy' (ribs) or 'felt' (fluffy).
 const bolts = new Map();
 function fabric(hex, weave) {
   const id = hex + weave;
@@ -38,6 +41,7 @@ function fabric(hex, weave) {
     let v = fibre * (weave === 'felt' ? 60 : 36);
     if (weave === 'denim') v += (x + y) % 8 < 4 ? 8 : -8;
     if (weave === 'linen') v += (((x >> 2) + (y >> 2)) & 1 ? 8 : -5) - (x % 4 === 0 || y % 4 === 0 ? 9 : 0);
+    if (weave === 'corduroy') v += Math.sin((x / 16) * Math.PI * 2) * 13;
     for (let k = 0; k < 3; k++) im.data[i + k] = base[k] + v;
     im.data[i + 3] = 255;
   }
@@ -65,7 +69,10 @@ export function makeBackdrop(L, seed, w, h) {
   const u = Math.max(26, Math.min(w, h) / 13); // one "tile" of scenery in screen pixels
   g.scale(k * u, k * u);
   const X = W / u, Y = H / u;
-  g.fillStyle = fabric(t.sky, 'denim'); g.fillRect(0, 0, X, Y);
+  g.lineCap = 'round';
+  if (t.scene === 'barn') barnWall(g, t, X, Y, k * u, rnd);
+  else if (t.scene === 'stage') stageCurtain(g, t, X, Y, rnd);
+  else { g.fillStyle = fabric(t.sky, 'denim'); g.fillRect(0, 0, X, Y); }
 
   const scallops = (y0, amp, color, down) => {
     const a = rnd() * 6, f = 0.25 + rnd() * 0.2, at = (x) => y0 + Math.sin(x * f + a) * amp + Math.sin(x * f * 2.3 + a) * amp * 0.35;
@@ -80,7 +87,15 @@ export function makeBackdrop(L, seed, w, h) {
     edge(down ? -0.28 : 0.28); g.stroke(); g.setLineDash([]);
     return at;
   };
+  if (t.scene === 'barn') { // heaps of hay
+    for (const [y, by] of [[0.62, -18], [0.74, 0]]) {
+      const top = scallops(Y * y, 0.6, shadeHex(t.near, by), false);
+      for (let i = 0; i < X * 14; i++) { const x = rnd() * X, d = rnd() * rnd() * 2.4, a = rnd() * 3; line(g, shade(t.near, by + (rnd() - 0.4) * 70), 0.05, [x, top(x) - 0.3 + d], [x + Math.cos(a) * 0.4, top(x) - 0.3 + d - Math.sin(a) * 0.3]); }
+    }
+    return c;
+  }
   scallops(Y * 0.1, 0.5, t.far, true);
+  if (t.scene === 'stage') return c;
   const hill = scallops(Y * 0.36, 1.1, t.far, false);
   for (let x = rnd() * 3; x < X; x += 2.6 + rnd() * 4) { // felt trees: a dome with sewn ribs
     const s = 0.8 + rnd() * 0.7, y = hill(x) + 1.6, color = shade(t.near, -12);
@@ -95,6 +110,49 @@ export function makeBackdrop(L, seed, w, h) {
   return c;
 }
 
+function barnWall(g, t, X, Y, unit, rnd) {
+  for (let x = 0; x < X; x += 1.7) { // boards of cord, sewn side by side
+    g.fillStyle = fabric(t.sky, 'corduroy'); g.fillRect(x, 0, 1.72, Y);
+    g.fillStyle = `rgba(30,12,20,${rnd() * 0.16})`; g.fillRect(x, 0, 1.72, Y);
+    line(g, 'rgba(30,12,20,.45)', 0.07, [x, 0], [x, Y]);
+    g.setLineDash([0.16, 0.2]); line(g, shade(t.sky, 45), 0.05, [x + 0.14, 0], [x + 0.14, Y]); g.setLineDash([]);
+  }
+  const wx = X * (0.6 + rnd() * 0.12), wy = Y * 0.2; // the hay door, open to the sky
+  const door = new Path2D(); door.arc(wx, wy, 1.9, Math.PI, 0); door.lineTo(wx + 1.9, wy + 1.9); door.lineTo(wx - 1.9, wy + 1.9); door.closePath();
+  g.save(); g.fillStyle = fabric(t.pane, 'denim'); g.fill(door); g.clip(door);
+  shadow(g, unit, 0.04, 0.3, 0.3); g.fillStyle = fabric('#fff3cf', 'felt'); g.beginPath(); g.arc(wx + 0.6, wy - 0.5, 0.62, 0, 7); g.fill(); noShadow(g);
+  g.restore();
+  shadow(g, unit, 0.08, 0.25, 0.5);
+  g.strokeStyle = fabric(t.far, 'felt'); g.lineWidth = 0.4; g.stroke(door); line(g, g.strokeStyle, 0.24, [wx, wy - 1.8], [wx, wy + 1.8]); line(g, g.strokeStyle, 0.24, [wx - 1.8, wy + 0.2], [wx + 1.8, wy + 0.2]);
+  g.lineCap = 'butt';
+  for (const y of [Y * 0.06, Y * 0.46]) line(g, fabric(t.far, 'felt'), 0.75, [-1, y], [X + 1, y]); // beams
+  line(g, fabric(t.far, 'felt'), 0.55, [X * 0.06, Y * 0.46], [X * 0.3, Y * 0.06]);
+  noShadow(g); g.setLineDash([0.2, 0.16]);
+  for (const y of [Y * 0.06, Y * 0.46]) for (const d of [-0.24, 0.24]) line(g, shade(t.far, 55), 0.05, [0, y + d], [X, y + d]);
+  g.setLineDash([]); g.lineCap = 'round';
+  const lx = X * 0.4, ly = Y * 0.3, glow = g.createRadialGradient(lx, ly, 0.1, lx, ly, 3.6); // a lantern on a thread
+  glow.addColorStop(0, 'rgba(255,214,120,.75)'); glow.addColorStop(1, 'rgba(255,190,90,0)');
+  g.fillStyle = glow; g.fillRect(lx - 4, ly - 4, 8, 8);
+  line(g, INK, 0.07, [lx, Y * 0.06], [lx, ly - 0.7]);
+  g.fillStyle = fabric('#ffd77a', 'felt'); g.beginPath(); g.roundRect(lx - 0.4, ly - 0.5, 0.8, 1, 0.25); g.fill();
+  line(g, INK, 0.16, [lx - 0.42, ly - 0.55], [lx + 0.42, ly - 0.55]); line(g, INK, 0.16, [lx - 0.42, ly + 0.52], [lx + 0.42, ly + 0.52]);
+}
+
+function stageCurtain(g, t, X, Y, rnd) {
+  g.fillStyle = fabric(t.sky, 'felt'); g.fillRect(0, 0, X, Y);
+  for (let x = 0; x < X; x += 1.5) { // velvet folds
+    const fold = g.createLinearGradient(x, 0, x + 1.5, 0);
+    fold.addColorStop(0, 'rgba(20,4,24,.5)'); fold.addColorStop(0.45, 'rgba(255,190,220,.16)'); fold.addColorStop(1, 'rgba(20,4,24,.5)');
+    g.fillStyle = fold; g.fillRect(x, 0, 1.5, Y);
+  }
+  for (let i = 0; i < 9; i++) { // felt notes pinned to it
+    const x = rnd() * X, y = Y * (0.16 + rnd() * 0.6), tint = shade(t.far, 30);
+    g.fillStyle = tint; g.beginPath(); g.ellipse(x, y, 0.34, 0.25, -0.4, 0, 7); g.fill();
+    line(g, tint, 0.1, [x + 0.28, y - 0.1], [x + 0.28, y - 1.3], [x + 0.75, y - 1]);
+  }
+}
+const shadeHex = (hex, by) => '#' + rgb(hex).map((v) => Math.max(0, Math.min(255, v + by)).toString(16).padStart(2, '0')).join('');
+
 // ---- the level itself, drawn once; `u` is pixels per tile, with one tile of margin all round
 export function makeStage(L, u) {
   const t = THEMES[L.theme], c = canvas((L.w + 2) * u, (L.h + 2) * u), g = c.getContext('2d'), solid = (x, y) => x >= 0 && x < L.w && cellAt(L, x, y) !== '.';
@@ -105,7 +163,8 @@ export function makeStage(L, u) {
     g.lineWidth = 0.34; g.strokeStyle = shade(t.sky, -70); g.strokeText(word, x, y);
     g.fillStyle = '#fff8e6'; g.fillText(word, x, y);
   });
-  if (L.coat) drawCoat(g, u, L.goal);
+  if (L.home) drawHome(g, u, L.goal, L.home);
+  L.pegs.forEach(([x, y]) => drawPeg(g, u, x, y, t));
   L.pins.forEach((p) => drawPin(g, u, p));
 
   const runs = (test) => { // neighbouring cells of a row joined into strips
@@ -118,7 +177,7 @@ export function makeStage(L, u) {
   const body = new Path2D();
   runs(solid).forEach(([a, b, y]) => body.rect(a, y, b - a, y === L.h - 1 ? 2 : 1));
   shadow(g, u, 0.12, 0.35, 0.45);
-  g.fillStyle = fabric(t.body, 'linen'); g.fill(body); noShadow(g);
+  g.fillStyle = fabric(t.body, t.weave || 'linen'); g.fill(body); noShadow(g);
 
   const thread = shade(t.body, 60), dark = shade(t.body, -35);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (solid(x, y)) {
@@ -131,6 +190,7 @@ export function makeStage(L, u) {
   }
 
   runs((x, y) => solid(x, y) && !solid(x, y - 1) && cellAt(L, x, y) === '#').forEach(([a, b, y]) => { // felt trim on every top
+    if (t.edge === 'straw') return strawTrim(g, u, a, b, y, t);
     const l = a - (a ? 0.1 : 1), r = b + (b < L.w ? 0.1 : 1), n = Math.round((r - l) / 0.55), s = (r - l) / n;
     g.beginPath(); g.moveTo(l, y); g.lineTo(r, y); g.lineTo(r, y + 0.26);
     for (let i = n; i > 0; i--) g.quadraticCurveTo(l + (i - 0.5) * s, y + 0.72, l + (i - 1) * s, y + 0.26);
@@ -145,8 +205,26 @@ export function makeStage(L, u) {
     g.beginPath(); g.roundRect(a - 0.05, y - 0.06, b - a + 0.1, 0.62, 0.18); g.fill(); noShadow(g);
     for (let x = a + 0.12; x < b; x += 0.25) line(g, '#ffd3dc', 0.09, [x, y + 0.06], [x, y + 0.44]);
   });
-  if (!L.coat) drawButtonhole(g, u, L.goal);
+  if (!L.home) drawButtonhole(g, u, L.goal);
   return c;
+}
+
+function strawTrim(g, u, a, b, y, t) { // a thick fringe of hay instead of felt
+  const rnd = dice(a * 31 + y * 17 + 1);
+  shadow(g, u, 0.06, 0.14, 0.45); line(g, shade(t.trim, -30), 0.3, [a + 0.1, y + 0.14], [b - 0.1, y + 0.14]); noShadow(g);
+  for (let i = 0; i < (b - a) * 22; i++) {
+    const x = a + rnd() * (b - a), lean = (rnd() - 0.5) * 0.5, low = 0.2 + rnd() * 0.42;
+    line(g, shade(t.trim, (rnd() - 0.55) * 80), 0.055, [x, y + rnd() * 0.08], [Math.max(a, Math.min(b, x + lean)), y + low]);
+  }
+  line(g, shade(t.trim, 20), 0.07, [a, y + 0.04], [b, y + 0.04]);
+}
+
+function drawPeg(g, u, x, y, t) {
+  shadow(g, u, 0.07, 0.16, 0.5); g.fillStyle = fabric(t.far, 'felt'); g.beginPath(); g.arc(x, y, 0.5, 0, 7); g.fill();
+  noShadow(g); g.setLineDash([0.12, 0.12]); g.strokeStyle = shade(t.far, 80); g.lineWidth = 0.05; g.beginPath(); g.arc(x, y, 0.4, 0, 7); g.stroke(); g.setLineDash([]);
+  g.fillStyle = INK; g.beginPath(); g.arc(x, y, 0.23, 0, 7); g.fill();
+  g.fillStyle = '#e8edf5'; g.beginPath(); g.arc(x, y, 0.17, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 0.05, y - 0.06, 0.06, 0, 7); g.fill();
 }
 
 function drawPin(g, u, { x, y, c }) {
@@ -170,9 +248,13 @@ function drawButtonhole(g, u, { x, y }) {
   g.restore();
 }
 
-function drawCoat(g, u, { x, y }) { // home: a coat with one button missing
+function drawHome(g, u, { x, y }, kind) { // home: a coat with one button missing, later worn by a scarecrow
   const wool = '#b23a48';
   g.save(); g.translate(x, y + 0.5);
+  if (kind === 'scarecrow') {
+    line(g, '#6b4326', 0.26, [0, 0.1], [0, -5]); line(g, '#6b4326', 0.22, [-2.5, -1.7], [-1.4, -3.9], [1.4, -3.9], [2.5, -1.7]);
+    for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) line(g, i % 2 ? '#f2d16b' : '#d9ac45', 0.09, [side * 2.35, -1.5], [side * (2.45 + i * 0.09), -0.85 + Math.abs(i) * 0.05]);
+  }
   const shape = (color, pts) => {
     g.beginPath(); pts.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath();
     shadow(g, u, 0.1, 0.3, 0.45); g.fillStyle = fabric(color, 'denim'); g.fill(); noShadow(g);
@@ -183,6 +265,13 @@ function drawCoat(g, u, { x, y }) { // home: a coat with one button missing
   shape(LAPEL, [[0.9, -4.6], [0, -3], [0.7, -2.7], [1.3, -4]]);
   line(g, shade(wool, -45), 0.07, [0, -3], [0, 0]);
   for (const by of [-2.35, -1.45]) drawButton(g, 0, by, 0.3, 0.4);
+  if (kind === 'scarecrow') {
+    shadow(g, u, 0.08, 0.2, 0.45); g.fillStyle = fabric('#d9bd8b', 'linen'); g.beginPath(); g.ellipse(0, -5.2, 0.85, 0.9, 0, 0, 7); g.fill(); // a sack for a head
+    g.fillStyle = fabric('#5a4a7a', 'felt'); g.beginPath(); g.moveTo(-0.75, -5.75); g.lineTo(-0.2, -7.2); g.lineTo(0.35, -6.9); g.lineTo(0.75, -5.75); g.closePath(); g.fill();
+    g.beginPath(); g.ellipse(0, -5.75, 1.45, 0.24, -0.05, 0, 7); g.fill(); noShadow(g);
+    for (const ex of [-0.3, 0.3]) { g.fillStyle = INK; g.beginPath(); g.arc(ex, -5.25, 0.11, 0, 7); g.fill(); }
+    g.setLineDash([0.12, 0.09]); g.strokeStyle = INK; g.lineWidth = 0.07; g.beginPath(); g.arc(0, -5.1, 0.42, 0.5, 2.64); g.stroke(); g.setLineDash([]);
+  }
   line(g, GOLD, 0.07, [-0.16, -0.66], [0.16, -0.34]); line(g, GOLD, 0.07, [0.16, -0.66], [-0.16, -0.34]); // where it came off
   g.restore();
 }
@@ -212,9 +301,30 @@ function yarn(g, pts, width, color = YARN) {
   }
 }
 
+// A thread hanging from a peg: at rest with a loop to grab, taut under the button, or snipped.
+function hanging(g, [[x, y], [, end]], snipped, rider, now) {
+  if (rider) return line(g, '#97234a', 0.26, [x, y - 0.1], [rider.x, rider.y - 0.1]), line(g, YARN, 0.2, [x, y - 0.1], [rider.x, rider.y - 0.1]);
+  const sway = Math.sin(now * 1.8) * 0.12, bottom = snipped ? y + 0.9 : end - 0.32;
+  for (const [color, width] of [['#97234a', 0.26], [YARN, 0.2]]) {
+    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x, y - 0.1); g.quadraticCurveTo(x, (y + bottom) / 2, x + sway, bottom);
+    if (!snipped) g.arc(x + sway, bottom + 0.28, 0.28, -Math.PI / 2, Math.PI * 1.5);
+    g.stroke();
+  }
+}
+
+function sequin(g, x, y, now) {
+  g.save(); g.translate(x, y); g.scale(0.75 + 0.25 * Math.abs(Math.cos(now * 1.5)), 1); // turns slowly on its thread
+  const star = (r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, d = i % 2 ? r * 0.52 : r; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.closePath(); };
+  star(0.5); g.fillStyle = g.strokeStyle = INK; g.lineWidth = 0.12; g.fill(); g.stroke();
+  star(0.45); g.fillStyle = '#ffe07a'; g.fill();
+  g.fillStyle = '#fffbe6'; g.beginPath(); g.arc(-0.1, -0.12, 0.09, 0, 7); g.fill();
+  g.fillStyle = INK; g.beginPath(); g.arc(0, 0.04, 0.06, 0, 7); g.fill();
+  g.restore();
+}
+
 // ---- one frame
 export function draw(g, view) {
-  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks } = view, t = THEMES[L.theme];
+  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, now } = view, t = THEMES[L.theme];
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const bw = W * 1.25, bh = H * 1.1, px = Math.max(0, Math.min(1, cam.x / L.w)), py = Math.max(0, Math.min(1, cam.y / L.h));
   g.drawImage(backdrop, -(bw - W) * px, -(bh - H) * py, bw, bh);
@@ -223,7 +333,7 @@ export function draw(g, view) {
   g.lineCap = 'round'; g.lineJoin = 'round';
   const left = cam.x - cam.sx / cam.scale, right = left + W / cam.scale, top = cam.y - cam.sy / cam.scale, bottom = top + H / cam.scale;
   g.drawImage(stage, -1, -1, stage.width / stageUnit, stage.height / stageUnit);
-  g.fillStyle = fabric(t.body, 'linen'); // the sides are walls of the same cloth
+  g.fillStyle = fabric(t.body, t.weave || 'linen'); // the sides are walls of the same cloth
   if (left < 0) g.fillRect(left, top, -left, bottom - top);
   if (right > L.w) g.fillRect(L.w, top, right - L.w, bottom - top);
   g.setLineDash([0.4, 0.3]);
@@ -232,11 +342,18 @@ export function draw(g, view) {
 
   g.save(); g.translate(0, 0.1); // the yarn's upper edge is what you roll on
   if (chalk) { g.setLineDash([0.3, 0.3]); for (const l of chalk) line(g, 'rgba(255,255,255,.9)', 0.13, ...l); g.setLineDash([]); }
-  for (const l of lines) yarn(g, l, 0.2);
+  let hung = -1;
+  for (const l of lines) {
+    if (hangs(L, l)) { hung++; hanging(g, l, cut >> hung & 1, swing === hung ? hero : null, now + hung); continue; }
+    const xs = l.map((p) => p[0]), from = Math.min(...xs), to = Math.max(...xs);
+    const wave = pluck?.from === from && pluck.to === to ? Math.sin(pluck.t * 55) * Math.exp(-pluck.t * 5) * 0.45 : 0; // a plucked string
+    yarn(g, wave ? l.map(([x, y]) => [x, y + wave * 4 * (x - from) * (to - x) / (to - from) ** 2]) : l, 0.2);
+  }
   if (raw?.length > 1) yarn(g, raw, 0.2);
   g.restore();
   for (const [x, y] of marks) { line(g, '#fff3d6', 0.1, [x - 0.2, y - 0.2], [x + 0.2, y + 0.2]); line(g, '#fff3d6', 0.1, [x + 0.2, y - 0.2], [x - 0.2, y + 0.2]); }
 
+  L.stars.forEach(([x, y], i) => { if (!(got >> i & 1)) sequin(g, x, y + Math.sin(now * 2.4 + i * 2) * 0.07, now + i); });
   if (tail.length > 1) line(g, YARN, 0.1, ...tail);
   if (hero) {
     const lift = SIZE * (Math.hypot(1, hero.slope) - 1); // keeps the round button on top of a slope

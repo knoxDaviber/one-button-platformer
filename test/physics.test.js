@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { HZ, SIZE } from '../src/config.js';
 import { parse, newState, step, withThread } from '../src/physics.js';
 import { sew } from '../src/thread.js';
+import { LEVELS } from '../src/levels.js';
+import { today, dailyIndex } from '../src/daily.js';
 
 const field = (...rows) => parse({ name: 'test', map: rows });
 const gap = field('............G...', '................', '................', '.S..............', '#####......#####');
@@ -43,12 +45,50 @@ test('thread carries the button over a gap, uphill and down', () => {
   assert.ok(Math.abs(s.y - (4 - SIZE)) < 0.01);
 });
 
+test('a steep thread carries the button onto the ledge it is sewn to', () => {
+  const hill = field('............G...', '................', '................', '......##########', '......##########', '......##########', '.S....##########', '################');
+  for (const x of [4.4, 3.6, 2.8]) { // slopes from about 1 to 2
+    const s = run(withThread(hill, [sew(hill, [[x, 7], [6.1, 3]])]), () => false, (s) => s.x > 8);
+    assert.equal(s.x > 8, x < 4, `from ${x}`);
+  }
+});
+
 test('thread holds from above only, and not when it is too steep', () => {
   const under = withThread(gap, [[[1, 2], [9, 2]]]); // a line over the button's head
   assert.ok(run(under, (s) => s.t >= 5, (s) => s.y < 2 - SIZE).y < 2 - SIZE, 'jumps up through it');
   assert.ok(run(under, (s) => s.t >= 5, (s) => s.t > 20 && s.ground).y < 2, 'and lands on it');
   const steep = withThread(gap, [[[5, 4], [6, 1], [11, 4]]]);
   assert.equal(run(steep, () => false, () => false).status, 'dead');
+});
+
+test('thread drawn down from a peg hangs, swings the button and lets go when pressed', () => {
+  const barn = field('......o.........', '................', '................', '............G...', '................', '.S..............', '#########.......');
+  const line = sew(barn, [[6.9, 0.8], [7.2, 5.9]]); // drawn right down to the floor
+  assert.equal(line.length, 2);
+  assert.ok(line[1][1] < 6 - SIZE, 'leaves room for the button');
+  const L = withThread(barn, [line]);
+  let left = 99, right = 0;
+  const s = run(L, () => false, (s) => { if (s.swing === 0) { left = Math.min(left, s.x); right = Math.max(right, s.x); } return false; });
+  assert.equal(s.swing, 0, 'keeps hanging without a press');
+  assert.ok(right > 9 && left < 4, `swings both ways, ${left} to ${right}`);
+  const off = run(L, (s) => s.swing === 0 && s.angle > 0.6, (s) => s.cut === 1);
+  assert.ok(off.push > 3 && off.vy < 0, 'flies on and up');
+});
+
+test('in pull levels a press on cloth does nothing and a longer thread throws higher', () => {
+  const top = (to) => {
+    const room = { ...gap, pull: true }, L = withThread(room, [sew(room, [[4.6, 4], [to, 4]])]);
+    let best = 99;
+    run(L, (s) => s.x > (4.6 + to) / 2 - 0.2, (s) => { best = Math.min(best, s.y); return s.x > 12; });
+    return best;
+  };
+  assert.ok(top(11.4) < top(7.5) - 0.8, `${top(11.4)} against ${top(7.5)}`);
+  assert.equal(run({ ...gap, pull: true }, (s) => s.t >= 5, (s) => s.t > 15).y, gap.start.y);
+});
+
+test('the daily level changes every day and goes through all of them', () => {
+  const days = LEVELS.map((_, i) => dailyIndex(today(new Date(2027, 0, 1 + i, 9))));
+  assert.equal(new Set(days).size, LEVELS.length);
 });
 
 test('a line drawn near a ledge is sewn onto it', () => {

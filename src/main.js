@@ -1,6 +1,7 @@
 // Ties it together: sew first, then roll. Holds the screens, the input, the camera and the clock.
 import { HZ, RESPAWN } from './config.js';
-import { LEVELS } from './levels.js';
+import { LEVELS, CHAPTERS } from './levels.js';
+import { dailyLevel, dailyIndex, today } from './daily.js';
 import { parse, withThread, newState, step, EV } from './physics.js';
 import { sew, lengthOf, inCloth } from './thread.js';
 import { makeBackdrop, makeStage, draw, THEMES } from './render.js';
@@ -9,15 +10,15 @@ import { sound, play, wake } from './sound.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('game'), g = canvas.getContext('2d');
 const STORE = 'loose-button';
-const saved = { best: {}, muted: false, ...read() };
+const saved = { best: {}, daily: { day: 0, streak: 0 }, muted: false, ...read() };
 function read() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* private mode: play on without saving */ } }
 
 let mode = 'menu';           // menu, sew, run, won
-let index = 0, bare, L;      // the level without and with your thread
+let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
 let lines = [], raw = null, tries = 0, marks = [];
 let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
-let W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [];
+let W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
 
 const used = () => lines.reduce((sum, l) => sum + lengthOf(l), 0);
 const left = () => bare.thread - used() - (raw ? lengthOf(raw) : 0);
@@ -29,28 +30,43 @@ function show(next) {
   document.body.dataset.mode = mode;
   raw = null; held.clear();
   if (mode === 'menu') {
-    $('levels').replaceChildren(...LEVELS.map((level, i) => {
-      const b = document.createElement('button'), best = saved.best[level.name];
-      b.className = best ? 'done' : ''; b.textContent = i + 1;
-      b.setAttribute('aria-label', `Level ${i + 1}, ${level.name}${best ? `, best ${seconds(best.t)} seconds` : ''}`);
-      b.onclick = () => open(i);
-      return b;
+    $('levels').replaceChildren(...CHAPTERS.flatMap((title, c) => {
+      const head = document.createElement('h2'), row = document.createElement('div');
+      head.textContent = title;
+      LEVELS.forEach((level, i) => {
+        if (level.chapter !== c) return;
+        const b = document.createElement('button'), best = saved.best[level.name];
+        b.className = best ? 'done' : ''; b.textContent = number(i);
+        if (best) b.append(Object.assign(document.createElement('small'), { textContent: starRow(best.stars) }));
+        b.setAttribute('aria-label', `${title}, level ${number(i)}, ${level.name}${best ? `, ${best.stars || 0} of 3 stars` : ''}`);
+        b.onclick = () => open(i);
+        row.append(b);
+      });
+      return [head, row];
     }));
+    const { day, streak } = saved.daily, gap = today() - day;
+    $('daily').textContent = gap === 0 ? `Today is done. ${streak} in a row` : gap === 1 && streak ? `Daily, ${streak} in a row` : 'Daily';
   }
   if (mode === 'won') {
-    const best = saved.best[bare.name], end = index === LEVELS.length - 1;
-    $('won-title').textContent = end ? 'Sewn back on' : 'Buttoned up';
+    const best = saved.best[bare.name], end = bare.daily || index === LEVELS.length - 1;
+    $('won-title').textContent = bare.daily && s.got !== 7 ? 'Almost' : bare.home ? 'Sewn back on' : 'Buttoned up';
+    $('won-stars').textContent = starRow(count(s.got));
     $('won-stats').textContent = `${seconds(s.t)} s with ${used().toFixed(1)} thread, ${tries} ${tries === 1 ? 'try' : 'tries'}`;
-    $('won-best').textContent = `Best: ${seconds(best.t)} s, ${best.thread.toFixed(1)} thread`;
+    $('won-best').textContent = !bare.daily ? `Best: ${seconds(best.t)} s, ${best.thread.toFixed(1)} thread`
+      : s.got === 7 ? `Daily done. ${saved.daily.streak} in a row` : 'The daily needs all three stars';
     $('next').textContent = end ? 'All levels' : 'Next';
   }
   gauge();
 }
 
-function open(i) {
-  index = i; bare = parse(LEVELS[i]);
+const number = (i) => i + 1 - LEVELS.findIndex((l) => l.chapter === LEVELS[i].chapter);
+const count = (bits) => (bits & 1) + (bits >> 1 & 1) + (bits >> 2 & 1);
+const starRow = (n = 0) => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+function open(i, daily) {
+  index = i; bare = parse(daily ? dailyLevel(i) : LEVELS[i]);
   lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null;
-  $('name').textContent = `${i + 1}. ${bare.name}`;
+  $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
   rethread(); scenery(); show('sew');
 }
@@ -63,7 +79,10 @@ function gauge() {
   $('spool').style.width = `${(rest / bare.thread) * 100}%`;
   $('rest').textContent = rest.toFixed(1);
   $('undo').disabled = !lines.length;
-  $('tip').textContent = lines.length ? 'Sew more, or press Go' : 'Drag across the level to sew a path';
+  $('tip').textContent = lines.length ? 'Sew more, or press Go'
+    : bare.daily ? 'All three stars, hardly any thread to spare'
+    : bare.pull ? 'Sew a path. While rolling, press to pull the thread'
+    : bare.pegs.length ? 'Drag down from a peg to hang a thread' : 'Drag across the level to sew a path';
 }
 
 function go() {
@@ -71,11 +90,11 @@ function go() {
   show('run'); spawn();
 }
 
-function spawn() { s = newState(L, held.size > 0); prev = { ...s }; hero.angle = 0; hero.squash = 0; tail = []; clock = 0; }
+function spawn() { s = newState(L, held.size > 0); prev = { ...s }; hero.angle = 0; hero.squash = 0; tail = []; clock = 0; pluck = null; }
 
 function backToSewing() { s = null; tail = []; show('sew'); }
 
-function next() { if (index === LEVELS.length - 1) show('menu'); else open(index + 1); }
+function next() { if (bare.daily || index === LEVELS.length - 1) show('menu'); else open(index + 1); }
 
 // ---- the one button (and, before the run, the needle)
 function press(id) {
@@ -151,7 +170,7 @@ function setMute(on) {
 }
 const on = (id, act) => { $(id).onclick = (e) => { e.currentTarget.blur(); wake(); act(); }; };
 on('go', go); on('undo', undo); on('sew', backToSewing); on('again', backToSewing); on('next', next);
-on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('start', () => open(firstOpen()));
+on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('start', () => open(firstOpen())); on('daily', () => open(dailyIndex(today()), true));
 
 // ---- size and camera
 function resize() {
@@ -164,21 +183,21 @@ function room() { // the part of the screen the buttons leave free
   return H < 480 ? { x: 64, y: 6, w: W - 64 - 132, h: H - 12 } : { x: 6, y: 62, w: W - 12, h: H - 62 - 104 };
 }
 const fit = () => { const r = room(); return Math.min(r.w / bare.w, r.h / bare.h); };
-const runScale = () => Math.max(fit(), Math.min(40, W / 14, H / 10));
+const runScale = () => (fit() >= 20 ? fit() : Math.max(fit(), Math.min(40, W / 14, H / 10))); // zoom in only on small tiles
 function scenery() {
   stageUnit = Math.round(Math.min(runScale() * dpr, 96, Math.sqrt(9e6 / ((bare.w + 2) * (bare.h + 2)))));
   stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, index, W, H);
 }
 function aim(dt) {
-  const r = room(), scale = mode === 'sew' ? fit() : runScale();
+  const r = room(), scale = mode === 'sew' ? fit() : runScale(), whole = scale === fit(); // whole level in view
   let x = bare.w / 2, y = bare.h / 2;
-  if (mode !== 'sew' && s) {
+  if (!whole && s) {
     const wide = W / scale, tall = H / scale;
     if (wide < bare.w) x = Math.max(wide / 2, Math.min(bare.w - wide / 2, s.x + s.dir * wide * 0.2));
     if (tall < bare.h + 3) y = Math.max(tall / 2 - 1.5, Math.min(bare.h + 1.5 - tall / 2, s.y - 1));
   }
   const to = { x, y, scale, sx: r.x + r.w / 2, sy: r.y + r.h / 2 };
-  if (mode !== 'sew') { to.sx = W / 2; to.sy = H / 2; }
+  if (!whole) { to.sx = W / 2; to.sy = H / 2; }
   if (!cam) cam = to;
   else for (const k in to) cam[k] += (to[k] - cam[k]) * (1 - Math.exp(-dt * (mode === 'sew' ? 9 : k === 'x' ? 4 : 6)));
 }
@@ -193,11 +212,20 @@ function events(ev) {
   if (ev & EV.BOUNCE) { play.bounce(); hero.squash = 0.3; fluff(5, '#ff9db2'); }
   if (ev & EV.LAND) { play.land(); hero.squash = 0.2; fluff(2, '#fff3d6'); }
   if (ev & EV.TURN) play.turn();
+  if (ev & EV.GRAB) { play.grab(); hero.squash = 0.15; }
+  if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); }
+  if (ev & EV.PULL) { play.pull(prev.seg.to - prev.seg.from); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; }
+  if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); }
   if (ev & EV.DIE) { play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0; }
   if (ev & EV.WIN) {
     play.win(); fluff(16, '#ffe9a8'); wonAt = performance.now();
-    const best = saved.best[bare.name], spent = used();
-    saved.best[bare.name] = { t: Math.min(s.t, best?.t ?? Infinity), thread: Math.min(spent, best?.thread ?? Infinity) };
+    if (bare.daily) {
+      const day = today(), was = saved.daily;
+      if (s.got === 7 && was.day !== day) saved.daily = { day, streak: day - was.day === 1 ? was.streak + 1 : 1 };
+    } else {
+      const best = saved.best[bare.name];
+      saved.best[bare.name] = { t: Math.min(s.t, best?.t ?? Infinity), thread: Math.min(used(), best?.thread ?? Infinity), stars: Math.max(count(s.got), best?.stars ?? 0) };
+    }
     save(); show('won');
   }
 }
@@ -217,12 +245,15 @@ function frame(now) {
   if (bare && mode !== 'menu') {
     aim(dt);
     hero.squash *= Math.exp(-dt * 12);
+    if (pluck) pluck.t += dt;
+    $('stars').textContent = starRow(count(s?.got ?? 0));
     lint = lint.filter((p) => (p.life -= dt) > 0);
     for (const p of lint) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; }
     const k = clock * HZ, at = s || { ...bare.start, slope: 0, status: 'run' };
     const x = s ? prev.x + (s.x - prev.x) * k : at.x, y = s ? prev.y + (s.y - prev.y) * k : at.y;
     draw(g, {
       L: bare, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, marks, tail, lint,
+      cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
       hero: at.status === 'dead' ? null : { x, y, slope: at.slope, angle: hero.angle, squash: hero.squash },
     });

@@ -7,22 +7,28 @@ const HOLD = 4;                     // ticks between decisions (1/30 s)
 export const DECISION = HOLD / HZ;
 
 // The state, rounded and packed into one number, so near-identical moments count as the same.
-const FLAGS = ['ground', 'down', 'rising', 'buf', 'coyote', 'grace'];
-function key(s) {
-  let k = Math.round(s.x * 6);
-  k = k * 512 + Math.round(s.y * 6) + 100;
-  k = k * 64 + Math.round(s.vy) + 30;
+// grid: steps per tile. Coarse is fast and still gives real runs, but it may miss one.
+const FLAGS = ['ground', 'down', 'rising', 'buf', 'coyote', 'grace', 'seg'];
+function key(s, grid) {
+  let k = Math.round(s.x * grid);
+  k = k * 512 + Math.round(s.y * grid) + 100;
+  k = k * 64 + Math.round(s.swing < 0 ? s.vy : s.spin * 8) + 30;
   k = k * 16 + Math.round(s.slope * 2) + 8;
   k = k * 2 + (s.dir > 0 ? 1 : 0);
+  k = k * 8 + s.swing + 1;
+  k = k * 8 + s.cut;
+  k = k * 8 + s.got;
+  k = k * 16 + Math.min(15, Math.round(s.push));
   for (const f of FLAGS) k = k * 2 + (s[f] ? 1 : 0);
   return k;
 }
 
-// firstWin: stop at the first finish, for when only "can it be done" matters.
-export function solve(L, firstWin = false) {
+// firstWin: stop at the first finish, for when only "can it be done" matters. Finishing needs every star in L.stars.
+export function solve(L, firstWin = false, grid = 6) {
+  const all = (1 << L.stars.length) - 1;
   const first = newState(L);
-  const nodes = [{ s: first, up: -1, down: -1, from: -1, press: false }];
-  const seen = new Map([[key(first), 0]]);
+  const nodes = [{ s: first, up: -1, down: -1, from: -1, press: false, stay: 0 }];
+  const seen = new Map([[key(first, grid), 0]]);
   let win = -1;
   // Breadth first, so the first finish is (nearly) the fastest one. Then keep going: the window needs the whole map.
   for (let n = 0; n < nodes.length && !(firstWin && win !== -1); n++) {
@@ -30,12 +36,14 @@ export function solve(L, firstWin = false) {
     for (const press of [false, true]) {
       const s = { ...nodes[n].s };
       for (let i = 0; i < HOLD && s.status === 'run'; i++) step(L, s, press);
-      if (s.status === 'dead') continue;
-      const k = s.status === 'won' ? -nodes.length : key(s);
+      if (s.status === 'dead' || (s.status === 'won' && s.got !== all)) continue;
+      const k = s.status === 'won' ? -nodes.length : key(s, grid);
       let to = seen.get(k);
-      if (to === undefined) {
+      // Slow moments (the top of a swing, a slide) can round to the same number twice. They still move on.
+      const stay = to === n ? nodes[n].stay + 1 : 0;
+      if (to === undefined || (stay && stay < 12)) {
         to = nodes.length; seen.set(k, to);
-        nodes.push({ s, up: -1, down: -1, from: n, press });
+        nodes.push({ s, up: -1, down: -1, from: n, press, stay });
         if (s.status === 'won' && win === -1) win = to;
       }
       nodes[n][press ? 'down' : 'up'] = to;
@@ -44,6 +52,13 @@ export function solve(L, firstWin = false) {
   const inputs = [];
   for (let n = win; n > 0; n = nodes[n].from) inputs.unshift(nodes[n].press);
   return { won: win !== -1, inputs, nodes };
+}
+
+// A run that finishes, or null. Tries the fast search first.
+export function findRun(L) {
+  const quick = solve(L, true, 3);
+  const run = quick.won ? quick : solve(L, true);
+  return run.won ? run.inputs : null;
 }
 
 // Plays recorded decisions from the start. This is the proof: no shortcuts, only step().

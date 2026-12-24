@@ -18,11 +18,19 @@ export const FEEL = {
   bounce: 27,          // elastic launches you about 6 tiles up
   nudge: 0.35,         // slide past a ceiling corner instead of bumping it
   stepUp: 0.3,         // just missing a ledge by this much still gets you on it
+  swingReach: 0.75,    // how close to a hanging thread's end the button grabs it
+  swingAngle: 70,      // degrees; every swing goes this far to both sides
+  swingGravity: 26,    // lower is a slower, calmer swing
+  flingGravity: 0.45,  // the pull while flying off a snipped thread, until you touch something
+  pullMin: 8,          // in pull levels: launch speed at the very end of a thread...
+  pullPerTile: 1.3,    // ...plus this for every tile of thread, in full at its middle
+  pullMax: 20,
+  starReach: 0.8,      // how close counts as collecting a sequin
 };
 
 export const THREAD = {
   maxSlope: 2,         // steeper thread (about 63 degrees) is too loose to roll on
-  snap: 1,             // a thread end this close to a cloth top gets sewn to it
+  snap: 1,             // a thread end this close to a peg or a cloth top gets sewn to it
   stitch: 0.4,         // distance between the points of a sewn line
 };
 

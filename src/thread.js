@@ -1,6 +1,6 @@
 // Turns a finger's wobbly line into a sewn one.
-import { THREAD as T } from './config.js';
-import { cellAt } from './physics.js';
+import { THREAD as T, SIZE } from './config.js';
+import { cellAt, tooSteep } from './physics.js';
 
 export function lengthOf(pts) {
   let sum = 0;
@@ -10,14 +10,25 @@ export function lengthOf(pts) {
 
 export const inCloth = (L, [x, y]) => cellAt(L, Math.floor(x), Math.floor(y)) !== '.';
 
-// raw: points in tiles. Gives back an evenly spaced, smoothed line with its ends sewn to nearby cloth.
+// raw: points in tiles. Gives back an evenly spaced, smoothed line with its ends sewn to nearby pegs or cloth.
+// With one end on a peg and the other in the air, or too steep to roll on, it hangs: two points, straight down.
 export function sew(L, raw) {
   const n = Math.max(2, Math.ceil(lengthOf(raw) / T.stitch));
   let pts = Array.from({ length: n + 1 }, (_, i) => along(raw, (i / n) * lengthOf(raw)));
   for (let pass = 0; pass < 2; pass++)
     pts = pts.map((p, i) => (i && i < n ? [0, 1].map((k) => (pts[i - 1][k] + 2 * p[k] + pts[i + 1][k]) / 4) : p));
-  for (const end of [0, n]) {
-    const to = nearestTop(L, pts[end]);
+  const ends = [0, n].map((i) => {
+    const peg = L.pegs.find((p) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) < T.snap);
+    return { i, peg, to: peg || nearestTop(L, pts[i]) };
+  });
+  const pegged = ends.findIndex((e) => e.peg), free = 1 - pegged;
+  if (pegged >= 0 && !ends[free].peg && (!ends[free].to || tooSteep(pts[0], pts[n]))) {
+    const [x, y] = ends[pegged].peg, end = pts[ends[free].i];
+    let floor = Math.ceil(y); // the button must fit between the thread's end and the cloth below
+    while (floor < L.h && !inCloth(L, [x - SIZE, floor]) && !inCloth(L, [x + SIZE, floor])) floor++;
+    return [[x, y], [x, Math.min(floor - SIZE - 0.05, y + Math.max(1, Math.hypot(end[0] - x, end[1] - y)))]];
+  }
+  for (const { i: end, to } of ends) {
     if (!to) continue;
     const by = [to[0] - pts[end][0], to[1] - pts[end][1]];
     const fade = Math.min(n, Math.ceil(2 / T.stitch)); // the pull dies out over two tiles

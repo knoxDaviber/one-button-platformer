@@ -23,7 +23,8 @@
   .label { color: #fff; font-size: 19px; text-shadow: 0 0 4px var(--ink), 0 1px 3px var(--ink), 0 0 2px var(--ink); }
   #top { top: max(7px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); pointer-events: none; }
   #top button { pointer-events: auto; padding: 0; width: 48px; }
-  #name { flex: 1; }
+  #name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stars, #time { white-space: nowrap; }
   #bottom { bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; justify-content: center; flex-wrap: wrap; pointer-events: none; }
   #bottom button { pointer-events: auto; }
   #tip { width: 100%; text-align: center; font-size: 16px; }
@@ -33,14 +34,17 @@
   [data-mode=sew] :is(#top, #bottom), [data-mode=run] #top, [data-mode=won] #top { display: flex; }
   [data-mode=sew] :is(#sew, #time), [data-mode=won] :is(#sew, #time) { display: none; }
   #top #sew { width: auto; padding: 0 16px; }
-  .card { position: fixed; inset: 0; margin: auto; width: min(430px, 92vw); height: fit-content; max-height: 96vh; padding: 28px 24px; text-align: center;
+  .card { position: fixed; inset: 0; margin: auto; width: min(430px, 92vw); height: fit-content; max-height: 96vh; overflow-y: auto; touch-action: pan-y; padding: 24px; text-align: center;
     background: var(--cream); border-radius: 26px; outline: 3px dashed var(--yarn); outline-offset: -11px; box-shadow: 0 10px 34px #140e2880; display: none; }
   [data-mode=menu] #menu, [data-mode=won] #won { display: block; }
   h1 { font-size: 44px; line-height: 1; color: var(--yarn); letter-spacing: -.5px; }
   h2 { font-size: 30px; color: var(--yarn); }
   .card p { margin: 10px 0; }
-  #levels { display: grid; grid-template-columns: repeat(4, 60px); gap: 12px; justify-content: center; margin: 18px 0; }
-  #levels button { width: 60px; height: 60px; border-radius: 50%; padding: 0; font-size: 22px; background: #d9c6a3; outline-color: #a88f63; }
+  #levels h2 { font-size: 17px; margin: 12px 0 7px; }
+  #levels div { display: grid; grid-template-columns: repeat(4, 60px); gap: 9px 12px; justify-content: center; }
+  #levels small { display: block; font-size: 11px; line-height: 9px; letter-spacing: -1px; }
+  #won-stars { font-size: 44px; line-height: 1; color: #e0940f; }
+  #levels button { width: 60px; height: 60px; border-radius: 50%; padding: 0; font-size: 22px; line-height: 1; background: #d9c6a3; outline-color: #a88f63; }
   #levels .done { background: var(--gold); outline-color: #a8700f; }
   .row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
   #paused { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; pointer-events: none; font-size: 26px; }
@@ -54,7 +58,7 @@
     #bottom > * { width: 118px; }
     #tip { font-size: 14px; }
     .card { padding: 18px 24px; width: min(620px, 92vw); }
-    #levels { grid-template-columns: repeat(8, 56px); gap: 8px; margin: 10px 0; }
+    #levels div { grid-template-columns: repeat(8, 56px); gap: 8px; }
     #levels button { width: 56px; height: 56px; }
     h1 { font-size: 34px; }
   }
@@ -66,6 +70,7 @@
   <button id="home" aria-label="All levels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9H4z"/></svg></button>
   <button id="sew">Sew</button>
   <span id="name" class="label"></span>
+  <span id="stars" class="label"></span>
   <span id="time" class="label"></span>
   <button id="mute" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9c1.5 2 1.5 4 0 6"/></svg></button>
 </div>
@@ -78,12 +83,13 @@
 <div id="paused" class="label" hidden>Paused. Press to roll on</div>
 <main id="menu" class="card">
   <h1>Loose Button</h1>
-  <p>Sew a path first. Then roll, and press to jump. Hold to jump higher.</p>
+  <p>Sew a path first, then roll. Press to jump, hold to jump higher.</p>
   <div id="levels"></div>
-  <button id="start" class="main">Play</button>
+  <div class="row"><button id="daily"></button><button id="start" class="main">Play</button></div>
 </main>
 <section id="won" class="card">
   <h2 id="won-title"></h2>
+  <p id="won-stars"></p>
   <p id="won-stats"></p>
   <p id="won-best"></p>
   <div class="row"><button id="again">Sew again</button><button id="next" class="main">Next</button></div>
