@@ -20,7 +20,7 @@ function save() { try { localStorage.setItem(STORE, JSON.stringify(saved)); } ca
 let mode = 'title';          // title, menu (the levels), sew, run, won
 let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
 let lines = [], raw = null, rawCost = 0, reach = THREAD.snap, tries = 0, marks = [];
-let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
+let s, prev, held = new Set(), paused = false, resting = false, deadFor = 0, clock = 0, last = 0;
 let resumed = false, stretch = 0, locked = 0, budget = 0, check = null, spoolFor = 0, zipFor = 0; // spools: which stretch, lines sewn before it, its thread, where it goes on from
 let shake = 0, freeze = 0, rings = [], ghost = null, life = null, deaths = 0, lastHint = '', winFor = 0, happy = 0, born = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -255,7 +255,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => held.delete(e.code));
 const pause = () => { held.clear(); if (mode === 'run') paused = true; };
 window.addEventListener('blur', pause);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); resting = false; });
+canvas.addEventListener('contextrestored', () => { resting = false; }); // a phone may throw the picture away in the background
 window.addEventListener('popstate', () => { if (mode !== 'title') show(mode === 'menu' ? 'title' : 'menu'); });
 for (const type of ['contextmenu', 'touchstart']) canvas.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
@@ -297,7 +298,7 @@ function resize() {
   const css = getComputedStyle(document.documentElement);
   for (const side in inset) inset[side] = parseFloat(css.getPropertyValue(`--${side}`)) || 0;
   for (const c of [canvas, confetti]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-  cam = null; title = null;
+  cam = null; title = null; resting = false; // a new size wipes the canvas
   if (bare) scenery();
 }
 const inset = { t: 0, r: 0, b: 0, l: 0 }; // notch and home bar
@@ -431,6 +432,9 @@ function floorBelow(x, y) {
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  const still = mode === 'run' && paused;
+  if (still && resting) { requestAnimationFrame(frame); return; } // paused: one picture is enough, drawing on would only warm the phone
+  resting = still;
   if (mode === 'run' && !paused) {
     if (s.status === 'dead') { deadFor += dt; if (deadFor > RESPAWN) { tries++; spawn(); } }
     else if (s.status === 'spool') { spoolFor += dt; if (spoolFor > 0.55) reachSpool(); }
@@ -488,8 +492,7 @@ function frame(now) {
   }
   if (raw?.finger) drawLoupe(g, ...raw.finger, W, H, dpr);
   if (party && !drawParty(pg, party, W, H, dpr, dt)) { pg.clearRect(0, 0, confetti.width, confetti.height); party = null; }
-  const hide = !(mode === 'run' && paused);
-  if ($('paused').hidden !== hide) $('paused').hidden = hide;
+  if ($('paused').hidden === still) $('paused').hidden = !still;
   requestAnimationFrame(frame);
 }
 

@@ -52,3 +52,9 @@ See `docs/queue.md`. First: the user plays, especially pulling and chapters 4 to
 - Zipper: dark tape, metal teeth; pull is a slider, ring and felt tag; the basket draws in front of a zipper. Pockets: bigger, an open mouth, a symbol per pair (heart, star, moon, flower).
 - Coat pocket palette is now olive corduroy (was the wardrobe's denim). Death marks are small yarn cross-stitches.
 - Hints pop in solid. Phone: stars and time in pills, level name hidden while rolling. Levels: the next level is ringed, the list fades at the bottom. Title sign capped to the screen width.
+
+## Rest while paused (2026-12-25)
+- `frame()` drew the whole scene on every screen refresh even while paused (measured: up to 436 ms of work per second, about as much as rolling). Now it draws one picture and rests (2 to 7 ms). `resting` is reset by a new size, by coming back to the tab, and by `contextrestored`; anything new that changes the picture while paused must reset it too.
+- Checked in headless Firefox at 1280x720 and 780x360: turning while paused, a wiped canvas, rolling on without a jump in time, sewing and the menu from pause. 72 tests pass. Not checked: a real phone, and how much battery it saves.
+- Not changed: sewing, the menu and the title still draw at full speed, because things move there.
+- Seen, not fixed: held upright at 360 px wide, the Home and sound buttons are cut off at the screen edges while rolling.
