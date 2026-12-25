@@ -249,13 +249,26 @@ function drawPin(g, u, { x, y, c }) {
   g.restore();
 }
 
+// The goal: a felt sewing basket with buttons peeking over the rim. The button hops in to join them.
 function drawButtonhole(g, u, { x, y }) {
-  g.save(); g.translate(x, y - 0.15);
-  shadow(g, u, 0.08, 0.2, 0.45); g.fillStyle = fabric('#fff3d6', 'felt');
-  g.beginPath(); g.arc(0, 0, 0.92, 0, 7); g.fill(); noShadow(g);
-  for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; line(g, YARN, 0.07, [Math.cos(a) * 0.7, Math.sin(a) * 0.7], [Math.cos(a) * 0.9, Math.sin(a) * 0.9]); }
-  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.14, -0.48, 0.28, 0.96, 0.14); g.fill();
-  g.setLineDash([0.06, 0.1]); g.strokeStyle = GOLD; g.lineWidth = 0.13; g.beginPath(); g.roundRect(-0.23, -0.57, 0.46, 1.14, 0.22); g.stroke(); g.setLineDash([]);
+  const wicker = '#c98d4e', dark = '#8a5a2b', top = -0.15, bottom = 0.5;
+  g.save(); g.translate(x, y);
+  g.strokeStyle = dark; g.lineWidth = 0.16; g.beginPath(); g.ellipse(0, top, 0.62, 0.75, 0, Math.PI, 0); g.stroke(); // the handle
+  g.strokeStyle = wicker; g.lineWidth = 0.09; g.beginPath(); g.ellipse(0, top, 0.62, 0.75, 0, Math.PI, 0); g.stroke();
+  for (const [bx, by, c, a] of [[-0.42, top - 0.12, '#7fc7d9', 0.4], [0.05, top - 0.2, YARN, 1.2], [0.45, top - 0.1, '#86c94f', 2]]) { // buttons waiting inside
+    g.save(); g.translate(bx, by); g.rotate(a);
+    g.fillStyle = INK; g.beginPath(); g.arc(0, 0, 0.26, 0, 7); g.fill();
+    g.fillStyle = c; g.beginPath(); g.arc(0, 0, 0.22, 0, 7); g.fill();
+    g.fillStyle = shade(c, -80); for (const d of [-1, 1]) { g.beginPath(); g.arc(d * 0.07, 0, 0.04, 0, 7); g.fill(); }
+    g.restore();
+  }
+  const body = () => { g.beginPath(); g.moveTo(-0.95, top); g.lineTo(0.95, top); g.lineTo(0.78, bottom); g.quadraticCurveTo(0, bottom + 0.12, -0.78, bottom); g.closePath(); };
+  shadow(g, u, 0.08, 0.2, 0.4); body(); g.fillStyle = fabric(wicker, 'linen'); g.fill(); noShadow(g);
+  g.save(); body(); g.clip(); // woven bands
+  for (let i = 0; i < 3; i++) { const yy = top + 0.18 + i * 0.2; for (let k = -5; k <= 5; k++) { g.fillStyle = (k + i) % 2 ? shade(wicker, -28) : shade(wicker, 18); g.beginPath(); g.ellipse(k * 0.2 + (i % 2) * 0.1, yy, 0.1, 0.075, 0, 0, 7); g.fill(); } }
+  g.restore();
+  g.fillStyle = fabric(YARN, 'felt'); g.beginPath(); g.roundRect(-1.02, top - 0.1, 2.04, 0.22, 0.11); g.fill(); // the rim, a felt band
+  g.setLineDash([0.1, 0.08]); line(g, '#ffd2dc', 0.04, [-0.9, top + 0.01], [0.9, top + 0.01]); g.setLineDash([]);
   g.restore();
 }
 
@@ -289,45 +302,59 @@ function drawHome(g, u, { x, y }, kind) { // home: a coat with one button missin
 
 
 function drawButton(g, x, y, r, angle, face) {
+  if (face) return drawHero(g, x, y, r, angle, face);
   g.save(); g.translate(x, y);
   g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r * 1.12, 0, 7); g.fill();
   g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-  if (!face) { g.strokeStyle = '#c98a1c'; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, 0, r * 0.7, 0, 7); g.stroke(); }
+  g.strokeStyle = '#c98a1c'; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, 0, r * 0.7, 0, 7); g.stroke();
   g.strokeStyle = '#ffe9a8'; g.lineWidth = r * 0.16; g.beginPath(); g.arc(0, 0, r * 0.86, 3.5, 5.1); g.stroke();
-  g.save(); g.rotate(angle);
-  if (face) { // stitches round the rim turn as it rolls, and leave the face clear
-    g.strokeStyle = '#9a6410'; g.lineWidth = r * 0.09; g.lineCap = 'round';
-    for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; g.beginPath(); g.moveTo(Math.cos(a - 0.17) * r * 0.85, Math.sin(a - 0.17) * r * 0.85); g.lineTo(Math.cos(a + 0.17) * r * 0.85, Math.sin(a + 0.17) * r * 0.85); g.stroke(); }
-  } else {
-    g.fillStyle = INK;
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.arc(a * r * 0.24, b * r * 0.24, r * 0.13, 0, 7); g.fill(); }
-  }
-  g.restore();
-  if (face) drawFace(g, r, face);
+  g.rotate(angle); g.fillStyle = INK;
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.arc(a * r * 0.24, b * r * 0.24, r * 0.13, 0, 7); g.fill(); }
   g.restore();
 }
 
-// The button's face: it looks where it rolls, blinks, and shows how it feels. mood: look, scared, happy, strain.
-function drawFace(g, r, { dir = 1, mood = 'look', blink = false }) {
-  const ex = r * 0.3, ey = -r * 0.08, look = dir * r * 0.1, eye = r * 0.15;
-  g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = r * 0.11; g.lineCap = 'round';
+// The hero: a two-hole coat button whose holes are its eyes, with the thread it came loose on still curling off the top.
+// It doesn't spin (the face stays upright); two notches on the rim turn as it rolls. mood: look, scared, happy, strain.
+function drawHero(g, x, y, r, angle, { dir = 1, mood = 'look', blink = false, now = 0 }) {
+  g.save(); g.translate(x, y); g.lineCap = 'round';
+  const sway = Math.sin(now * 5) * 0.25 - dir * 0.35; // the loose thread trails behind
+  g.strokeStyle = '#97234a'; g.lineWidth = r * 0.2;
+  const tail = () => { g.beginPath(); g.moveTo(0, -r * 0.95); g.bezierCurveTo(r * (sway * 0.6), -r * 1.5, r * (sway * 1.6 + 0.3), -r * 1.35, r * (sway * 1.4 + 0.45), -r * 1.75); };
+  tail(); g.stroke(); g.strokeStyle = YARN; g.lineWidth = r * 0.12; tail(); g.stroke();
+
+  g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r * 1.1, 0, 7); g.fill(); // outline
+  const body = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
+  body.addColorStop(0, '#ffd970'); body.addColorStop(1, '#e9a321');
+  g.fillStyle = body; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  const dish = g.createRadialGradient(r * 0.2, r * 0.25, r * 0.05, 0, 0, r * 0.7); // the dish inside the raised rim, lit from the top left
+  dish.addColorStop(0, '#f2b63a'); dish.addColorStop(1, '#c98515');
+  g.fillStyle = dish; g.beginPath(); g.arc(0, 0, r * 0.68, 0, 7); g.fill();
+  g.strokeStyle = '#a86a0c'; g.lineWidth = r * 0.08; g.beginPath(); g.arc(0, 0, r * 0.68, Math.PI * 0.85, Math.PI * 1.9); g.stroke(); // its edge in shadow
+  g.strokeStyle = '#ffe39a'; g.lineWidth = r * 0.06; g.beginPath(); g.arc(0, 0, r * 0.68, 0, Math.PI * 0.7); g.stroke(); // and in light
+  g.strokeStyle = '#fff0bf'; g.lineWidth = r * 0.12; g.beginPath(); g.arc(0, 0, r * 0.86, 3.6, 4.9); g.stroke(); // light on the rim
+  g.save(); g.rotate(angle); g.strokeStyle = '#b97a12'; g.lineWidth = r * 0.1; // two notches: you see it roll
+  for (const a of [0, Math.PI]) { g.beginPath(); g.arc(0, 0, r * 0.86, a - 0.16, a + 0.16); g.stroke(); }
+  g.restore();
+
+  const look = dir * r * 0.06, hx = r * 0.27, hy = -r * 0.06, hole = r * (mood === 'scared' ? 0.2 : 0.17);
   for (const side of [-1, 1]) {
-    const x = side * ex + look;
-    if (blink || mood === 'happy') { g.beginPath(); g.arc(x, ey + eye * 0.4, eye * 0.85, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); continue; }
-    if (mood === 'strain') { g.beginPath(); g.moveTo(x + side * eye, ey - eye * 0.7); g.lineTo(x - side * eye * 0.6, ey); g.lineTo(x + side * eye, ey + eye * 0.7); g.stroke(); continue; } // > <
-    const big = mood === 'scared' ? 1.35 : 1;
-    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, ey, eye * big, eye * 1.25 * big, 0, 0, 7); g.fill();
-    g.fillStyle = INK; g.beginPath(); g.ellipse(x + dir * eye * 0.3, ey + eye * 0.15, eye * 0.62, eye * 0.8, 0, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(x + dir * eye * 0.05, ey - eye * 0.3, eye * 0.25, 0, 7); g.fill();
+    const ex = side * hx + look;
+    if (blink || mood === 'happy') { g.strokeStyle = INK; g.lineWidth = r * 0.1; g.beginPath(); g.arc(ex, hy + hole * 0.5, hole, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); continue; }
+    if (mood === 'strain') { g.strokeStyle = INK; g.lineWidth = r * 0.1; g.beginPath(); g.moveTo(ex + side * hole, hy - hole * 0.8); g.lineTo(ex - side * hole * 0.6, hy); g.lineTo(ex + side * hole, hy + hole * 0.8); g.stroke(); continue; }
+    g.fillStyle = '#9a5f0a'; g.beginPath(); g.arc(ex, hy - r * 0.02, hole * 1.3, 0, 7); g.fill(); // the hole's bevel: dark above...
+    g.fillStyle = '#ffe39a'; g.beginPath(); g.arc(ex, hy + r * 0.04, hole * 1.22, 0.2, Math.PI - 0.2); g.fill(); // ...lit below
+    g.fillStyle = INK; g.beginPath(); g.arc(ex, hy, hole, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(ex + dir * hole * 0.25 - hole * 0.2, hy - hole * 0.35, hole * 0.33, 0, 7); g.fill(); // a glint makes a hole an eye
   }
   const my = r * 0.36;
-  g.fillStyle = INK; g.beginPath();
-  if (mood === 'scared') g.ellipse(look, my, r * 0.11, r * 0.14, 0, 0, 7), g.fill();
-  else if (mood === 'happy') { g.arc(look, my - r * 0.06, r * 0.18, 0.1, Math.PI - 0.1); g.closePath(); g.fillStyle = '#97234a'; g.fill(); }
-  else if (mood === 'strain') { g.moveTo(look - r * 0.14, my); g.lineTo(look + r * 0.14, my); g.stroke(); }
-  else { g.arc(look, my - r * 0.1, r * 0.13, 0.4, Math.PI - 0.4); g.stroke(); }
-  g.fillStyle = 'rgba(226,71,108,.35)'; // cheeks
-  for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * r * 0.52 + look, r * 0.2, r * 0.12, r * 0.07, 0, 0, 7); g.fill(); }
+  g.strokeStyle = INK; g.fillStyle = INK; g.lineWidth = r * 0.08;
+  if (mood === 'scared') { g.beginPath(); g.ellipse(look, my, r * 0.08, r * 0.1, 0, 0, 7); g.fill(); }
+  else if (mood === 'happy') { g.beginPath(); g.arc(look, my - r * 0.05, r * 0.13, 0.15, Math.PI - 0.15); g.closePath(); g.fillStyle = '#97234a'; g.fill(); }
+  else if (mood === 'strain') { g.beginPath(); g.moveTo(look - r * 0.1, my); g.lineTo(look + r * 0.1, my); g.stroke(); }
+  else { g.beginPath(); g.arc(look, my - r * 0.08, r * 0.1, 0.5, Math.PI - 0.5); g.stroke(); }
+  g.fillStyle = 'rgba(226,71,108,.3)';
+  for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * r * 0.5 + look, r * 0.17, r * 0.1, r * 0.06, 0, 0, 7); g.fill(); }
+  g.restore();
 }
 
 // Twisted yarn along points: a soft shadow, the strand, and light plies across it.
@@ -424,7 +451,9 @@ export function draw(g, view) {
   }
   if (hero) {
     const lift = SIZE * (Math.hypot(1, hero.slope) - 1), pop = hero.pop ?? 1; // keeps the round button on top of a slope
-    g.save(); g.translate(hero.x, hero.y + SIZE - lift); g.scale((1 + hero.squash) * pop, (1 - hero.squash) * pop);
+    g.save();
+    if (hero.sink != null) { g.beginPath(); g.rect(hero.x - 3, hero.sink - 6, 6, 6); g.clip(); } // dropping into the basket, behind its rim
+    g.translate(hero.x, hero.y + SIZE - lift); g.scale((1 + hero.squash) * pop, (1 - hero.squash) * pop);
     drawButton(g, 0, -0.42, 0.42, hero.angle, hero.face); g.restore();
   }
   if (ghost) { g.save(); g.translate(ghost.x, ghost.y); g.globalAlpha = Math.min(1, ghost.life * 3); drawButton(g, 0, 0, 0.42, ghost.angle, { mood: 'scared', dir: ghost.dir }); g.restore(); }
@@ -655,7 +684,7 @@ export function drawTitle(g, p, W, H, dpr, dt, label = true) {
   if (sewn.length > 1) yarn(g, sewn, 0.26);
   const phase = (t * speed / 3.1) % 1, air = phase > 0.72 ? Math.sin((phase - 0.72) / 0.28 * Math.PI) : 0, lift = air * 1.9;
   const squash = phase < 0.08 ? (0.08 - phase) * 2.4 : phase > 0.7 && phase < 0.72 ? 0.15 : air > 0 ? -0.08 : 0;
-  g.save(); g.translate(bx, path(bx) - lift); g.scale(1 + squash, 1 - squash); drawButton(g, 0, -r, r, bx / r, { dir: 1, mood: air > 0.2 ? 'happy' : 'look', blink: (t % 3.7) < 0.12 }); g.restore();
+  g.save(); g.translate(bx, path(bx) - lift); g.scale(1 + squash, 1 - squash); drawButton(g, 0, -r, r, bx / r, { dir: 1, mood: air > 0.2 ? 'happy' : 'look', blink: (t % 3.7) < 0.12, now: t }); g.restore();
   if (sewn.length > 1) { // the needle, leading the thread
     const [nx, ny] = sewn.at(-1);
     g.save(); g.translate(nx + 0.5, ny - 0.05); g.rotate(-0.25);
