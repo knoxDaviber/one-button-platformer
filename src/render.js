@@ -280,15 +280,40 @@ function drawHome(g, u, { x, y }, kind) { // home: a coat with one button missin
 }
 
 
-function drawButton(g, x, y, r, angle) {
+function drawButton(g, x, y, r, angle, face) {
   g.save(); g.translate(x, y);
   g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r * 1.12, 0, 7); g.fill();
   g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
   g.strokeStyle = '#c98a1c'; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, 0, r * 0.7, 0, 7); g.stroke();
   g.strokeStyle = '#ffe9a8'; g.lineWidth = r * 0.16; g.beginPath(); g.arc(0, 0, r * 0.86, 3.5, 5.1); g.stroke();
-  g.rotate(angle); g.fillStyle = INK;
+  g.save(); g.rotate(angle); g.fillStyle = face ? '#c98a1c' : INK; // with a face the holes fade back, so the eyes read
   for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.arc(a * r * 0.24, b * r * 0.24, r * 0.13, 0, 7); g.fill(); }
   g.restore();
+  if (face) drawFace(g, r, face);
+  g.restore();
+}
+
+// The button's face: it looks where it rolls, blinks, and shows how it feels. mood: look, scared, happy, strain.
+function drawFace(g, r, { dir = 1, mood = 'look', blink = false }) {
+  const ex = r * 0.3, ey = -r * 0.08, look = dir * r * 0.1, eye = r * 0.15;
+  g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = r * 0.11; g.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const x = side * ex + look;
+    if (blink || mood === 'happy') { g.beginPath(); g.arc(x, ey + eye * 0.4, eye * 0.85, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); continue; }
+    if (mood === 'strain') { g.beginPath(); g.moveTo(x + side * eye, ey - eye * 0.7); g.lineTo(x - side * eye * 0.6, ey); g.lineTo(x + side * eye, ey + eye * 0.7); g.stroke(); continue; } // > <
+    const big = mood === 'scared' ? 1.35 : 1;
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, ey, eye * big, eye * 1.25 * big, 0, 0, 7); g.fill();
+    g.fillStyle = INK; g.beginPath(); g.ellipse(x + dir * eye * 0.3, ey + eye * 0.15, eye * 0.62, eye * 0.8, 0, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x + dir * eye * 0.05, ey - eye * 0.3, eye * 0.25, 0, 7); g.fill();
+  }
+  const my = r * 0.36;
+  g.fillStyle = INK; g.beginPath();
+  if (mood === 'scared') g.ellipse(look, my, r * 0.11, r * 0.14, 0, 0, 7), g.fill();
+  else if (mood === 'happy') { g.arc(look, my - r * 0.06, r * 0.18, 0.1, Math.PI - 0.1); g.closePath(); g.fillStyle = '#97234a'; g.fill(); }
+  else if (mood === 'strain') { g.moveTo(look - r * 0.14, my); g.lineTo(look + r * 0.14, my); g.stroke(); }
+  else { g.arc(look, my - r * 0.1, r * 0.13, 0.4, Math.PI - 0.4); g.stroke(); }
+  g.fillStyle = 'rgba(226,71,108,.35)'; // cheeks
+  for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * r * 0.52 + look, r * 0.2, r * 0.12, r * 0.07, 0, 0, 7); g.fill(); }
 }
 
 // Twisted yarn along points: a soft shadow, the strand, and light plies across it.
@@ -341,7 +366,7 @@ export function drawLoupe(g, x, y, W, H, dpr) {
 
 // ---- one frame
 export function draw(g, view) {
-  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, bend, now } = view, t = THEMES[L.theme];
+  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, bend, now, rings = [], ghost } = view, t = THEMES[L.theme];
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const bw = W * 1.25, bh = H * 1.1, px = Math.max(0, Math.min(1, cam.x / L.w)), py = Math.max(0, Math.min(1, cam.y / L.h));
   g.drawImage(backdrop, -(bw - W) * px, -(bh - H) * py, bw, bh);
@@ -377,11 +402,22 @@ export function draw(g, view) {
 
   L.stars.forEach(([x, y], i) => { if (!(got >> i & 1)) sequin(g, x, y + Math.sin(now * 2.4 + i * 2) * 0.07, now + i); });
   if (tail.length > 1) line(g, YARN, 0.1, ...tail);
-  if (hero) {
-    const lift = SIZE * (Math.hypot(1, hero.slope) - 1); // keeps the round button on top of a slope
-    g.save(); g.translate(hero.x, hero.y + SIZE - lift); g.scale(1 + hero.squash, 1 - hero.squash);
-    drawButton(g, 0, -0.42, 0.42, hero.angle); g.restore();
+  if (hero?.floor != null) { // a soft shadow on whatever is below, smaller the higher the button is
+    const up = hero.floor - (hero.y + SIZE), k = Math.max(0, 1 - up / 7);
+    if (k > 0) { g.fillStyle = `rgba(20,14,40,${0.28 * k})`; g.beginPath(); g.ellipse(hero.x, hero.floor + 0.04, 0.42 * (0.5 + 0.5 * k), 0.1 * (0.5 + 0.5 * k), 0, 0, 7); g.fill(); }
   }
+  if (hero) {
+    const lift = SIZE * (Math.hypot(1, hero.slope) - 1), pop = hero.pop ?? 1; // keeps the round button on top of a slope
+    g.save(); g.translate(hero.x, hero.y + SIZE - lift); g.scale((1 + hero.squash) * pop, (1 - hero.squash) * pop);
+    drawButton(g, 0, -0.42, 0.42, hero.angle, hero.face); g.restore();
+  }
+  if (ghost) { g.save(); g.translate(ghost.x, ghost.y); g.globalAlpha = Math.min(1, ghost.life * 3); drawButton(g, 0, 0, 0.42, ghost.angle, { mood: 'scared', dir: ghost.dir }); g.restore(); }
+  for (const ring of rings) { // a stitched ring that opens out: stars, the goal, coming back
+    const k = ring.t / ring.life; if (k >= 1) continue;
+    g.globalAlpha = 1 - k; g.setLineDash([0.12, 0.1]); line(g, ring.color, 0.09 * (1 - k) + 0.02);
+    g.beginPath(); g.arc(ring.x, ring.y, ring.size * (0.2 + 0.8 * Math.sqrt(k)), 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  g.globalAlpha = 1;
   for (const p of lint) { g.globalAlpha = Math.min(1, p.life * 3); g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, 0.09, 0, 7); g.fill(); }
   g.globalAlpha = 1;
 
@@ -522,7 +558,7 @@ export function drawTitle(g, p, W, H, dpr, dt, label = true) {
   if (sewn.length > 1) yarn(g, sewn, 0.26);
   const phase = (t * speed / 3.1) % 1, air = phase > 0.72 ? Math.sin((phase - 0.72) / 0.28 * Math.PI) : 0, lift = air * 1.9;
   const squash = phase < 0.08 ? (0.08 - phase) * 2.4 : phase > 0.7 && phase < 0.72 ? 0.15 : air > 0 ? -0.08 : 0;
-  g.save(); g.translate(bx, path(bx) - lift); g.scale(1 + squash, 1 - squash); drawButton(g, 0, -r, r, bx / r); g.restore();
+  g.save(); g.translate(bx, path(bx) - lift); g.scale(1 + squash, 1 - squash); drawButton(g, 0, -r, r, bx / r, { dir: 1, mood: air > 0.2 ? 'happy' : 'look', blink: (t % 3.7) < 0.12 }); g.restore();
   if (sewn.length > 1) { // the needle, leading the thread
     const [nx, ny] = sewn.at(-1);
     g.save(); g.translate(nx + 0.5, ny - 0.05); g.rotate(-0.25);

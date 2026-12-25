@@ -2,7 +2,7 @@
 import { HZ, RESPAWN, THREAD } from './config.js';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { dailyLevel, dailyIndex, today } from './daily.js';
-import { parse, withThread, newState, step, EV, pullDepth } from './physics.js';
+import { parse, withThread, newState, step, EV, pullDepth, cellAt } from './physics.js';
 import { FEEL } from './config.js';
 import { sew, lengthOf, inCloth, clearPath } from './thread.js';
 import { makeBackdrop, makeStage, draw, drawLoupe, THEMES, makeParty, drawParty, makeTitle, drawTitle } from './render.js';
@@ -19,6 +19,9 @@ let mode = 'title';          // title, menu (the levels), sew, run, won
 let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
 let lines = [], raw = null, rawCost = 0, reach = THREAD.snap, tries = 0, marks = [];
 let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
+let shake = 0, freeze = 0, rings = [], ghost = null, life = null, deaths = 0, lastHint = '', winFor = 0, happy = 0, born = 0;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz = (ms) => { try { if (phone && !sound.muted) navigator.vibrate?.(ms); } catch { /* not allowed: fine */ } };
 let party = null, title = null, labelAt = 0, W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
 
 const used = () => lines.reduce((sum, l) => sum + lengthOf(l), 0);
@@ -104,7 +107,7 @@ async function fillScreen() {
 function open(i, daily) {
   fillScreen();
   index = i; bare = parse(daily ? { ...daily, daily: true, chalk: false, hints: undefined, day: today() } : LEVELS[i]); // a daily counts for the day it was opened
-  lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null;
+  lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null; deaths = 0; lastHint = ''; rings = []; ghost = null;
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
   music(bare.chapter);
@@ -133,7 +136,11 @@ function go() {
   show('run'); spawn();
 }
 
-function spawn() { s = newState(L, held.size > 0); prev = { ...s }; hero.angle = 0; hero.squash = 0; tail = []; clock = 0; pluck = null; }
+function spawn() {
+  s = newState(L, held.size > 0); prev = { ...s }; hero.angle = 0; hero.squash = 0; tail = []; clock = 0; pluck = null;
+  life = { left: null, grabbed: false, turns: 0 }; born = 0; ghost = null; winFor = 0; happy = 0;
+  rings.push({ x: s.x, y: s.y, t: 0, life: 0.45, size: 1.1, color: '#fff3d6' });
+}
 
 function backToSewing() { s = null; tail = []; show('sew'); }
 
@@ -292,19 +299,28 @@ function fluff(n, color) {
   for (let i = 0; i < n; i++) lint.push({ x: s.x, y: s.y + 0.3, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 5, life: 0.5, color });
 }
 function events(ev) {
-  if (ev & EV.JUMP) { play.jump(); hero.squash = -0.18; fluff(3, '#fff3d6'); }
-  if (ev & EV.WALLJUMP) { play.wallJump(); hero.squash = -0.18; fluff(4, '#fff3d6'); }
-  if (ev & EV.BOUNCE) { play.bounce(); hero.squash = 0.3; fluff(5, '#ff9db2'); }
-  if (ev & EV.LAND) { play.land(); hero.squash = 0.2; fluff(2, '#fff3d6'); }
-  if (ev & EV.TURN) play.turn();
-  if (ev & EV.GRAB) { play.grab(); hero.squash = 0.15; }
-  if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); }
+  if (ev & EV.LAND) life.left = null;
+  if (ev & EV.JUMP) { play.jump(); hero.squash = -0.18; fluff(3, '#fff3d6'); life.left = { how: 'jump' }; }
+  if (ev & EV.WALLJUMP) { play.wallJump(); hero.squash = -0.18; fluff(4, '#fff3d6'); life.left = { how: 'wall' }; }
+  if (ev & EV.BOUNCE) { play.bounce(); hero.squash = 0.3; fluff(5, '#ff9db2'); kick(0.3); ring('#ff9db2', 1); life.left = { how: 'bounce' }; }
+  if (ev & EV.LAND) { const hard = Math.max(0, (prev.vy - 10) / 10); play.land(); hero.squash = 0.12 + 0.12 * Math.min(1, hard); fluff(2 + Math.round(hard * 4), '#fff3d6'); kick(0.22 * Math.min(1, hard)); if (hard > 0.5) buzz(8); }
+  if (ev & EV.TURN) { play.turn(); if (++life.turns === 6) hint('Stuck going back and forth? Tap Sew to change your path', 'sew'); }
+  if (ev & EV.GRAB) { play.grab(); hero.squash = 0.15; life.grabbed = true; life.left = null; }
+  if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); ring('#ff9db2', 0.8); life.left = { how: 'snip', dir: s.dir }; }
   if (ev & EV.TENSE) { play.tense(FEEL.pullCharge); tell('pull', 'Hold to draw the thread down. The deeper, the higher it flings you', null); }
-  if (ev & EV.PULL) { play.pull(prev.seg.len); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; }
-  if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); }
-  if (ev & EV.DIE) { tell('sew', 'Want a different path? Tap Sew (or Esc) to change your thread, then Go', 'sew'); play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0; }
+  if (ev & EV.PULL) { play.pull(prev.seg.len); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; kick(0.15 + 0.25 * prev.charge); ring('#ff9db2', 0.6 + prev.charge); life.left = { how: 'pull', charge: prev.charge }; }
+  if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); ring('#ffe07a', 1.3); freeze = 0.04; happy = 0.8; }
+  if (ev & EV.DIE) {
+    play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0;
+    freeze = 0.1; kick(0.55); buzz(40);
+    ghost = { x: s.x, y: Math.min(s.y, bare.h + 0.5), vx: -s.dir * 2.5, vy: -9, angle: hero.angle, dir: s.dir, life: RESPAWN };
+    const why = deathHint(); deaths++;
+    if (deaths > 1 && why === lastHint && !saved.told.sew) tell('sew', 'Want a different path? Tap Sew (or Esc) to change your thread, then Go', 'sew');
+    else hint(why, deaths > 2 && why === lastHint ? 'sew' : null);
+    lastHint = why;
+  }
   if (ev & EV.WIN) {
-    fluff(16, '#ffe9a8'); wonAt = performance.now();
+    fluff(16, '#ffe9a8'); ring('#ffe07a', 1.8); ring('#fff3d6', 2.6); winFor = 0; kick(0.2);
     if (chapterEnd()) { play.fanfare(); party = makeParty(W, H, `Chapter ${bare.chapter + 1} done!`, CHAPTERS[bare.chapter]); }
     else play.win();
     if (bare.daily) {
@@ -314,17 +330,73 @@ function events(ev) {
       const best = saved.best[bare.name];
       saved.best[bare.name] = { t: Math.min(s.t, best?.t ?? Infinity), thread: Math.min(used(), best?.thread ?? Infinity), stars: Math.max(count(s.got), best?.stars ?? 0) };
     }
-    save(); show('won');
+    save(); // the card comes after the button is sewn on, in frame()
   }
+}
+const kick = (k) => { if (!calm) shake = Math.min(1, shake + k); };
+const ring = (color, size) => rings.push({ x: s.x, y: s.y, t: 0, life: 0.5, size, color });
+
+// Rolling off a thread or an edge, without a press: noted so a death can say what went wrong.
+function leaving(p) {
+  if (p.ground && !s.ground && s.swing < 0 && !(s.ev & (EV.JUMP | EV.PULL | EV.WALLJUMP | EV.BOUNCE))) life.left = { how: p.seg ? 'thread' : 'edge' };
+  if (life.left?.how === 'jump' && p.rising && !s.rising && s.vy < 0) life.left.short = true; // let go early
+}
+
+// What to say after a death, from how the button got there.
+function deathHint() {
+  const fell = s.y > bare.h + 1, jumps = !bare.pull || bare.jump, how = life.left?.how;
+  if (!lines.length && !bare.pegs.length) return 'Sew a path first: drag where the button should roll, then press Go';
+  if (bare.pegs.length && !L.swings.length && !lines.length) return bare.pull ? 'Sew a path to pull on, and hang threads from the pegs' : 'Drag down from a peg to hang a thread, then roll into its end to swing';
+  if (!fell) {
+    if (prev.swing >= 0) return 'Your swing passes a pin. Hang the thread shorter, or from another peg';
+    if (how === 'snip') return 'Snipped into a pin. Let go at another moment of the swing';
+    if (how === 'pull') return 'Flung into a pin. Hold a little more or less before letting go';
+    if (how === 'jump' || how === 'wall') return s.vy < 0 ? 'A pin above! Tap for a lower hop, or jump a little later' : 'Landed on a pin. Hold to jump farther, tap for a short hop';
+    if (how === 'bounce') return 'Bounced into a pin. Sew a thread to steer the landing';
+    return jumps ? 'Pins prick! Press just before one to jump over it' : 'Pins prick! Sew your thread to pass above them';
+  }
+  if (bare.pegs.length && !L.swings.length && !bare.pull && how !== 'jump') return 'Drag down from a peg to hang a thread, then roll into its end to swing';
+  if ((how === 'thread' || how === 'edge') && L.swings.length && !life.grabbed) return 'Missed the hanging thread. Hang its end right where the button rolls';
+  switch (how) {
+    case 'thread': return jumps ? 'Your thread ran out over a gap. Press at its end to jump, or sew it further'
+      : 'Your thread ended in mid-air. Sew it all the way to cloth, or hold on it and let go to fling across';
+    case 'edge': return jumps ? 'Rolled off the edge. Press just before it to jump' : 'Rolled off the edge. Sew a thread to carry you across';
+    case 'jump': return life.left.short ? 'Hold the press longer to jump higher and farther' : 'Too far to jump. Sew a thread across part of the gap';
+    case 'wall': return 'Press again each time you touch a wall to climb it';
+    case 'bounce': return 'Bounced off course. Sew a thread to catch you';
+    case 'pull': return life.left.charge < 0.7 ? 'Hold longer before you let go: a deeper pull flings farther' : 'Not far enough. Fling from near the middle of a longer thread';
+    case 'snip': return life.left.dir !== (Math.sign(bare.goal.x - s.x) || 1) ? 'Snipped while swinging back. Press as the swing heads where you want to go'
+      : 'Not far enough. Snip near the bottom of the swing, where it is fastest';
+  }
+  return 'Try another path: tap Sew to change your thread';
+}
+
+// A hint for this moment (not saved, unlike tell). `point` is a button to wiggle.
+function hint(text, point) {
+  $('note').textContent = text; $('note').classList.remove('away');
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').classList.add('away'), 4500);
+  if (point) { $(point).classList.remove('nudge'); void $(point).offsetWidth; $(point).classList.add('nudge'); }
+}
+
+// The highest cloth or thread under a point, for the shadow.
+function floorBelow(x, y) {
+  let best = null;
+  for (const g of L.cols[Math.floor(x)] || []) { if (x < g.x0 || x > g.x1) continue; const ty = g.y0 + g.m * (x - g.x0); if (ty > y - 0.05 && (best == null || ty < best)) best = ty; }
+  for (let cy = Math.max(0, Math.floor(y)); cy < bare.h && (best == null || cy < best); cy++) if (cellAt(L, Math.floor(x), cy) !== '.') { best = cy; break; }
+  return best;
 }
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
   if (mode === 'run' && !paused) {
     if (s.status === 'dead') { deadFor += dt; if (deadFor > RESPAWN) { tries++; spawn(); } }
+    else if (s.status === 'won') { winFor += dt; if (winFor > 0.85) { wonAt = performance.now(); show('won'); } }
+    else if (freeze > 0) freeze -= dt; // a moment's stop on a hit: you feel it
     else for (clock += dt; clock >= 1 / HZ && s.status === 'run'; clock -= 1 / HZ) {
       Object.assign(prev, s); step(L, s, held.size > 0);
+      leaving(prev);
       if (s.ev) events(s.ev);
+      if (s.ground && s.t % 16 === 0) lint.push({ x: s.x - s.dir * 0.3, y: s.y + 0.32, vx: -s.dir * Math.random() * 1.5, vy: -Math.random() * 1.6, life: 0.3, color: '#fff3d6' });
       if (s.wall && !L.pull && !saved.told.wall) tell('wall', 'Touching a wall in the air? Press to jump off it');
       hero.angle += (s.x - prev.x) / 0.42 * Math.hypot(1, s.slope);
       if (s.t % 5 === 0) tail = [...tail.slice(-11), [s.x, s.y + 0.34]];
@@ -339,13 +411,29 @@ function frame(now) {
     lint = lint.filter((p) => (p.life -= dt) > 0);
     for (const p of lint) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; }
     const k = clock * HZ, at = s || { ...bare.start, slope: 0, status: 'run' };
-    const x = s ? prev.x + (s.x - prev.x) * k : at.x, y = s ? prev.y + (s.y - prev.y) * k : at.y;
+    let x = s ? prev.x + (s.x - prev.x) * k : at.x, y = s ? prev.y + (s.y - prev.y) * k : at.y, pop = 1;
+    born += dt; happy -= dt; shake = Math.max(0, shake - dt * 2.2);
+    if (s) pop = born < 0.25 ? 1 + 0.25 * Math.sin(Math.min(1, born / 0.25) * Math.PI) - 0.25 * (1 - born / 0.25) ** 2 * 4 : 1; // pops in
+    if (at.status === 'won') { // rolls into the buttonhole and is sewn on
+      const e = Math.min(1, winFor / 0.3), ease = 1 - (1 - e) ** 3;
+      x += (bare.goal.x - x) * ease; y += (bare.goal.y - y) * ease; hero.angle += dt * 14 * (1 - e); pop = 1 - 0.12 * ease + 0.06 * Math.sin(winFor * 18) * (1 - Math.min(1, winFor / 0.6));
+    }
+    if (ghost) { ghost.vy += 34 * dt; ghost.x += ghost.vx * dt; ghost.y += ghost.vy * dt; ghost.angle += ghost.dir * 9 * dt; if ((ghost.life -= dt) <= 0) ghost = null; }
+    for (const r of rings) r.t += dt;
+    rings = rings.filter((r) => r.t < r.life);
+    const airborne = s && !s.ground && s.swing < 0 && at.status === 'run', floor = at.status === 'dead' ? null : floorBelow(x, y);
+    const mood = at.status === 'won' || happy > 0 ? 'happy' : s?.charge > 0.3 ? 'strain'
+      : airborne && s.vy > 11 && (floor == null || floor - y > 3) ? 'scared' : 'look';
+    const face = { dir: s?.dir ?? bare.facing ?? 1, mood, blink: (now / 1000) % 3.3 < 0.12 };
+    const quake = shake * shake * 12, sx = quake ? (Math.random() - 0.5) * quake : 0, sy = quake ? (Math.random() - 0.5) * quake : 0;
+    const charged = s?.charge >= 1 ? Math.sin(now / 18) * 0.03 : 0; // fully drawn: it trembles
     draw(g, {
-      L: bare, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, marks, tail, lint,
+      L: bare, W, H, dpr, cam: { ...cam, sx: cam.sx + sx, sy: cam.sy + sy }, backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
       cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
       bend: s?.charge && s.seg ? { from: s.seg.from, to: s.seg.to, x, y: y + 0.36, depth: pullDepth(s.seg, x) * s.charge } : null,
-      hero: at.status === 'dead' ? null : { x, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.slope, angle: hero.angle, squash: hero.squash },
+      hero: at.status === 'dead' ? null : { x: x + charged, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.status === 'won' ? 0 : at.slope, angle: hero.angle,
+        squash: hero.squash - (airborne ? Math.min(0.12, Math.abs(s.vy) / 160) : 0), pop, face, floor: airborne || at.status === 'run' ? floor : null },
     });
   }
   if (mode === 'title' || mode === 'menu') { // the levels sit on the title's meadow too

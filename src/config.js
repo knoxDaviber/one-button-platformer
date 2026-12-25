@@ -41,5 +41,5 @@ export const THREAD = {
 
 export const SIZE = 0.36;      // half the button's collision box
 export const PIN = 0.26;       // half the width of a pin's deadly part
-export const RESPAWN = 0.4;    // from dying to rolling again
+export const RESPAWN = 0.6;    // from dying to rolling again: long enough to see what happened
 export const MIN_WINDOW = 0.1; // the bot test fails if a level needs a press more exact than this
