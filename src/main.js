@@ -434,9 +434,10 @@ function frame(now) {
     let x = s ? prev.x + (s.x - prev.x) * k : at.x, y = s ? prev.y + (s.y - prev.y) * k : at.y, pop = 1;
     born += dt; happy -= dt; shake = Math.max(0, shake - dt * 2.2);
     if (s) pop = born < 0.25 ? 1 + 0.25 * Math.sin(Math.min(1, born / 0.25) * Math.PI) - 0.25 * (1 - born / 0.25) ** 2 * 4 : 1; // pops in
-    if (at.status === 'won') { // hops into the basket to join the other buttons
-      const e = Math.min(1, winFor / 0.45), ease = e * e * (3 - 2 * e);
-      x += (bare.goal.x - x) * ease; y += (bare.goal.y + 0.45 - y) * ease - Math.sin(e * Math.PI) * 1.6;
+    if (at.status === 'won') { // hops up onto the pincushion
+      const e = Math.min(1, winFor / 0.45), ease = e * e * (3 - 2 * e), home = bare.home ? bare.goal.y : bare.goal.y - 0.5;
+      x += (bare.goal.x - x) * ease; y += (home - y) * ease - Math.sin(e * Math.PI) * 1.6;
+      if (e >= 1) hero.squash = Math.sin((winFor - 0.45) * 20) * 0.12 * Math.exp(-(winFor - 0.45) * 5); // and wobbles on it
     }
     if ((s ?? check)?.zip) zipFor += dt;
     if (ghost) { ghost.vy += 34 * dt; ghost.x += ghost.vx * dt; ghost.y += ghost.vy * dt; ghost.angle += ghost.dir * 9 * dt; if ((ghost.life -= dt) <= 0) ghost = null; }
@@ -449,12 +450,12 @@ function frame(now) {
     const quake = shake * shake * 12, sx = quake ? (Math.random() - 0.5) * quake : 0, sy = quake ? (Math.random() - 0.5) * quake : 0;
     const charged = s?.charge >= 1 ? Math.sin(now / 18) * 0.03 : 0; // fully drawn: it trembles
     draw(g, {
-      L: bare, W, H, dpr, cam, shake: [sx, sy], zip: (s ?? check)?.zip ? zipFor : -1, spools: (s ?? check)?.spools ?? 0, backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
+      L: bare, W, H, dpr, cam, shake: [sx, sy], won: at.status === 'won', zip: (s ?? check)?.zip ? zipFor : -1, spools: (s ?? check)?.spools ?? 0, backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
       cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
       bend: s?.charge && s.seg ? { from: s.seg.from, to: s.seg.to, x, y: y + 0.36, depth: pullDepth(s.seg, x) * s.charge } : null,
       hero: at.status === 'dead' ? null : { x: x + charged, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.status === 'won' ? 0 : at.slope, angle: hero.angle,
-        squash: hero.squash - (airborne ? Math.min(0.12, Math.abs(s.vy) / 160) : 0), pop, face, sink: at.status === 'won' ? bare.goal.y - 0.17 : null, floor: airborne || at.status === 'run' ? floor : null },
+        squash: hero.squash - (airborne ? Math.min(0.12, Math.abs(s.vy) / 160) : 0), pop, face, floor: airborne || at.status === 'run' ? floor : null },
     });
   }
   if (mode === 'title' || mode === 'menu') { // the levels sit on the title's meadow too

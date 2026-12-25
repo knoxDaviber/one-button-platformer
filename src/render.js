@@ -219,7 +219,6 @@ export function makeStage(L, u) {
     for (let x = a + 0.12; x < b; x += 0.25) line(g, '#ffd3dc', 0.09, [x, y + 0.06], [x, y + 0.44]);
   });
   L.pockets.forEach((p) => drawPocket(g, u, p));
-  if (!L.home) drawButtonhole(g, u, L.goal);
   return c;
 }
 
@@ -314,28 +313,6 @@ function drawPin(g, u, { x, y, c }) {
   g.restore();
 }
 
-// The goal: a felt sewing basket with buttons peeking over the rim. The button hops in to join them.
-function drawButtonhole(g, u, { x, y }) {
-  const wicker = '#c98d4e', dark = '#8a5a2b', top = -0.15, bottom = 0.5;
-  g.save(); g.translate(x, y);
-  g.strokeStyle = dark; g.lineWidth = 0.16; g.beginPath(); g.ellipse(0, top, 0.62, 0.75, 0, Math.PI, 0); g.stroke(); // the handle
-  g.strokeStyle = wicker; g.lineWidth = 0.09; g.beginPath(); g.ellipse(0, top, 0.62, 0.75, 0, Math.PI, 0); g.stroke();
-  for (const [bx, by, c, a] of [[-0.42, top - 0.12, '#7fc7d9', 0.4], [0.05, top - 0.2, YARN, 1.2], [0.45, top - 0.1, '#86c94f', 2]]) { // buttons waiting inside
-    g.save(); g.translate(bx, by); g.rotate(a);
-    g.fillStyle = INK; g.beginPath(); g.arc(0, 0, 0.26, 0, 7); g.fill();
-    g.fillStyle = c; g.beginPath(); g.arc(0, 0, 0.22, 0, 7); g.fill();
-    g.fillStyle = shade(c, -80); for (const d of [-1, 1]) { g.beginPath(); g.arc(d * 0.07, 0, 0.04, 0, 7); g.fill(); }
-    g.restore();
-  }
-  const body = () => { g.beginPath(); g.moveTo(-0.95, top); g.lineTo(0.95, top); g.lineTo(0.78, bottom); g.quadraticCurveTo(0, bottom + 0.12, -0.78, bottom); g.closePath(); };
-  shadow(g, u, 0.08, 0.2, 0.4); body(); g.fillStyle = fabric(wicker, 'linen'); g.fill(); noShadow(g);
-  g.save(); body(); g.clip(); // woven bands
-  for (let i = 0; i < 3; i++) { const yy = top + 0.18 + i * 0.2; for (let k = -5; k <= 5; k++) { g.fillStyle = (k + i) % 2 ? shade(wicker, -28) : shade(wicker, 18); g.beginPath(); g.ellipse(k * 0.2 + (i % 2) * 0.1, yy, 0.1, 0.075, 0, 0, 7); g.fill(); } }
-  g.restore();
-  g.fillStyle = fabric(YARN, 'felt'); g.beginPath(); g.roundRect(-1.02, top - 0.1, 2.04, 0.22, 0.11); g.fill(); // the rim, a felt band
-  g.setLineDash([0.1, 0.08]); line(g, '#ffd2dc', 0.04, [-0.9, top + 0.01], [0.9, top + 0.01]); g.setLineDash([]);
-  g.restore();
-}
 
 function drawHome(g, u, { x, y }, kind) { // home: a coat with one button missing, later worn by a scarecrow
   const wool = '#b23a48';
@@ -378,47 +355,74 @@ function drawButton(g, x, y, r, angle, face) {
   g.restore();
 }
 
-// The hero: a two-hole coat button whose holes are its eyes, with the thread it came loose on still curling off the top.
-// It doesn't spin (the face stays upright); two notches on the rim turn as it rolls. mood: look, scared, happy, strain.
+// A closed or open path in twisted yarn: a dark edge, the strand, and light plies along it.
+function yarnStroke(g, path, color, w) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.lineWidth = w * 1.35; g.strokeStyle = shadeHex(color, -60); g.stroke(path);
+  g.lineWidth = w; g.strokeStyle = color; g.stroke(path);
+  g.setLineDash([w * 0.42, w * 0.5]); g.lineCap = 'butt'; g.lineWidth = w * 0.62; g.strokeStyle = shadeHex(color, 48); g.stroke(path);
+  g.setLineDash([]); g.lineCap = 'round';
+}
+const circle = (r, x = 0, y = 0) => { const p = new Path2D(); p.arc(x, y, r, 0, 7); return p; };
+
+// The hero: a felt button outlined in yarn. Its two holes, stitched round, are its eyes, and the thread it came loose
+// on still curls off the top. It doesn't spin (the face stays upright); the stitches round its middle turn as it rolls.
 function drawHero(g, x, y, r, angle, { dir = 1, mood = 'look', blink = false, now = 0 }) {
-  g.save(); g.translate(x, y); g.lineCap = 'round';
-  const sway = Math.sin(now * 5) * 0.25 - dir * 0.35; // the loose thread trails behind
-  g.strokeStyle = '#97234a'; g.lineWidth = r * 0.2;
-  const tail = () => { g.beginPath(); g.moveTo(0, -r * 0.95); g.bezierCurveTo(r * (sway * 0.6), -r * 1.5, r * (sway * 1.6 + 0.3), -r * 1.35, r * (sway * 1.4 + 0.45), -r * 1.75); };
-  tail(); g.stroke(); g.strokeStyle = YARN; g.lineWidth = r * 0.12; tail(); g.stroke();
-
-  g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r * 1.1, 0, 7); g.fill(); // outline
-  const body = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
-  body.addColorStop(0, '#ffd970'); body.addColorStop(1, '#e9a321');
-  g.fillStyle = body; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-  const dish = g.createRadialGradient(r * 0.2, r * 0.25, r * 0.05, 0, 0, r * 0.7); // the dish inside the raised rim, lit from the top left
-  dish.addColorStop(0, '#f2b63a'); dish.addColorStop(1, '#c98515');
-  g.fillStyle = dish; g.beginPath(); g.arc(0, 0, r * 0.68, 0, 7); g.fill();
-  g.strokeStyle = '#a86a0c'; g.lineWidth = r * 0.08; g.beginPath(); g.arc(0, 0, r * 0.68, Math.PI * 0.85, Math.PI * 1.9); g.stroke(); // its edge in shadow
-  g.strokeStyle = '#ffe39a'; g.lineWidth = r * 0.06; g.beginPath(); g.arc(0, 0, r * 0.68, 0, Math.PI * 0.7); g.stroke(); // and in light
-  g.strokeStyle = '#fff0bf'; g.lineWidth = r * 0.12; g.beginPath(); g.arc(0, 0, r * 0.86, 3.6, 4.9); g.stroke(); // light on the rim
-  g.save(); g.rotate(angle); g.strokeStyle = '#b97a12'; g.lineWidth = r * 0.1; // two notches: you see it roll
-  for (const a of [0, Math.PI]) { g.beginPath(); g.arc(0, 0, r * 0.86, a - 0.16, a + 0.16); g.stroke(); }
+  g.save(); g.translate(x, y);
+  const wool = '#d9822b', sway = Math.sin(now * 5) * 0.25 - dir * 0.35, tail = new Path2D();
+  tail.moveTo(0, -r * 0.95); tail.bezierCurveTo(r * sway * 0.6, -r * 1.55, r * (sway * 1.6 + 0.35), -r * 1.35, r * (sway * 1.4 + 0.5), -r * 1.8);
+  yarnStroke(g, tail, YARN, r * 0.16);
+  g.fillStyle = fabric('#f6bd3a', 'felt'); g.fill(circle(r));
+  g.fillStyle = fabric('#eaa52e', 'felt'); g.fill(circle(r * 0.7)); // the middle, a second felt circle
+  g.save(); g.rotate(angle); // a running stitch round it: you see it roll
+  g.setLineDash([r * 0.16, r * 0.13]); g.lineWidth = r * 0.07; g.strokeStyle = '#fff3d6'; g.stroke(circle(r * 0.7)); g.setLineDash([]);
   g.restore();
+  yarnStroke(g, circle(r * 0.98), wool, r * 0.2);
 
-  const look = dir * r * 0.06, hx = r * 0.27, hy = -r * 0.06, hole = r * (mood === 'scared' ? 0.2 : 0.17);
+  const look = dir * r * 0.07, hx = r * 0.26, hy = -r * 0.08, hole = r * (mood === 'scared' ? 0.17 : 0.14);
+  g.lineCap = 'round';
   for (const side of [-1, 1]) {
     const ex = side * hx + look;
     if (blink || mood === 'happy') { g.strokeStyle = INK; g.lineWidth = r * 0.1; g.beginPath(); g.arc(ex, hy + hole * 0.5, hole, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); continue; }
     if (mood === 'strain') { g.strokeStyle = INK; g.lineWidth = r * 0.1; g.beginPath(); g.moveTo(ex + side * hole, hy - hole * 0.8); g.lineTo(ex - side * hole * 0.6, hy); g.lineTo(ex + side * hole, hy + hole * 0.8); g.stroke(); continue; }
-    g.fillStyle = '#9a5f0a'; g.beginPath(); g.arc(ex, hy - r * 0.02, hole * 1.3, 0, 7); g.fill(); // the hole's bevel: dark above...
-    g.fillStyle = '#ffe39a'; g.beginPath(); g.arc(ex, hy + r * 0.04, hole * 1.22, 0.2, Math.PI - 0.2); g.fill(); // ...lit below
-    g.fillStyle = INK; g.beginPath(); g.arc(ex, hy, hole, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(ex + dir * hole * 0.25 - hole * 0.2, hy - hole * 0.35, hole * 0.33, 0, 7); g.fill(); // a glint makes a hole an eye
+    g.strokeStyle = wool; g.lineWidth = r * 0.07; g.stroke(circle(hole * 1.45, ex, hy)); // the hole, stitched round
+    g.fillStyle = INK; g.beginPath(); g.ellipse(ex, hy, hole * 0.85, hole * 1.15, 0, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(ex + dir * hole * 0.2 - hole * 0.2, hy - hole * 0.45, hole * 0.32, 0, 7); g.fill();
   }
-  const my = r * 0.36;
+  const my = r * 0.34;
   g.strokeStyle = INK; g.fillStyle = INK; g.lineWidth = r * 0.08;
   if (mood === 'scared') { g.beginPath(); g.ellipse(look, my, r * 0.08, r * 0.1, 0, 0, 7); g.fill(); }
   else if (mood === 'happy') { g.beginPath(); g.arc(look, my - r * 0.05, r * 0.13, 0.15, Math.PI - 0.15); g.closePath(); g.fillStyle = '#97234a'; g.fill(); }
   else if (mood === 'strain') { g.beginPath(); g.moveTo(look - r * 0.1, my); g.lineTo(look + r * 0.1, my); g.stroke(); }
   else { g.beginPath(); g.arc(look, my - r * 0.08, r * 0.1, 0.5, Math.PI - 0.5); g.stroke(); }
-  g.fillStyle = 'rgba(226,71,108,.3)';
-  for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * r * 0.5 + look, r * 0.17, r * 0.1, r * 0.06, 0, 0, 7); g.fill(); }
+  g.fillStyle = fabric('#ff9db2', 'felt');
+  for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * r * 0.5 + look, r * 0.2, r * 0.11, r * 0.07, 0, 0, 7); g.fill(); }
+  g.restore();
+}
+
+// The goal: a felt pincushion with a knitting needle stuck in it, flying a pennant. Drawn every frame: the pennant waves.
+function drawGoal(g, { x, y }, now, won) {
+  g.save(); g.translate(x, y + 0.5); // on the ground
+  const red = '#d94a4a', wave = won ? 9 : 3;
+  const pole = new Path2D(); pole.moveTo(0.05, -0.4); pole.lineTo(0.05, -2.35);
+  yarnStroke(g, pole, '#9b7fd1', 0.13); // the knitting needle
+  g.fillStyle = fabric('#ff9db2', 'felt'); g.fill(circle(0.17, 0.05, -2.45)); yarnStroke(g, circle(0.17, 0.05, -2.45), '#e2476c', 0.06);
+  const flag = new Path2D(), top = -2.25;
+  flag.moveTo(0.12, top);
+  for (let i = 1; i <= 6; i++) { const k = i / 6; flag.lineTo(0.12 + k * 1.15, top + k * 0.32 + Math.sin(now * wave - k * 3) * 0.08 * k); }
+  for (let i = 6; i >= 0; i--) { const k = i / 6; flag.lineTo(0.12 + k * 1.15, top + 0.8 - k * 0.48 + Math.sin(now * wave - k * 3) * 0.08 * k); }
+  flag.closePath();
+  g.fillStyle = fabric('#ffe07a', 'felt'); g.fill(flag); yarnStroke(g, flag, '#e0940f', 0.06);
+  g.fillStyle = YARN; g.beginPath(); // a little felt heart on it
+  const hx = 0.5, hy = top + 0.4 + Math.sin(now * wave - 1.3) * 0.03, hs = 0.15;
+  g.moveTo(hx, hy + hs); g.bezierCurveTo(hx - hs * 1.6, hy - hs * 0.2, hx - hs * 0.6, hy - hs * 1.3, hx, hy - hs * 0.45); g.bezierCurveTo(hx + hs * 0.6, hy - hs * 1.3, hx + hs * 1.6, hy - hs * 0.2, hx, hy + hs); g.fill();
+  const cushion = new Path2D(); // the pincushion: a felt tomato
+  cushion.ellipse(0, -0.3, 0.62, 0.34, 0, Math.PI, 0); cushion.quadraticCurveTo(0.62, 0, 0, 0); cushion.quadraticCurveTo(-0.62, 0, -0.62, -0.3); cushion.closePath();
+  g.fillStyle = fabric(red, 'felt'); g.fill(cushion);
+  for (const sx of [-0.3, 0, 0.3]) { const seam = new Path2D(); seam.moveTo(sx * 0.4, -0.62); seam.quadraticCurveTo(sx * 1.4, -0.3, sx, -0.02); g.strokeStyle = shadeHex(red, -50); g.lineWidth = 0.04; g.stroke(seam); }
+  yarnStroke(g, cushion, '#a8323a', 0.07);
+  g.fillStyle = fabric('#6fb24f', 'felt'); // the green top
+  g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, rr = i % 2 ? 0.1 : 0.24; g.lineTo(Math.cos(a) * rr, -0.62 + Math.sin(a) * rr * 0.4); } g.closePath(); g.fill();
   g.restore();
 }
 
@@ -511,6 +515,7 @@ export function draw(g, view) {
   drawZips(g, L, view.zip ?? -1, t);
   if ((view.zip ?? -1) < 0) L.zips.forEach((p) => drawPull(g, p, now));
   L.spoolsAt.forEach((p, i) => drawSpool(g, p, (view.spools ?? 0) >> i & 1, now));
+  if (!L.home) drawGoal(g, L.goal, now, view.won);
   L.stars.forEach(([x, y], i) => { if (!(got >> i & 1)) sequin(g, x, y + Math.sin(now * 2.4 + i * 2) * 0.07, now + i); });
   if (tail.length > 1) line(g, YARN, 0.1, ...tail);
   if (hero?.floor != null) { // a soft shadow on whatever is below, smaller the higher the button is
