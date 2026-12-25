@@ -67,7 +67,15 @@ function line(g, color, width, ...pts) {
 }
 
 // ---- the distance: sky, hills and trees, drawn once per level and size, a little soft like something far away
-export function makeBackdrop(L, seed, w, h) {
+// Painted small, so it looks soft and far away, then grown once to its full size in device pixels: drawing it is a copy.
+export function makeBackdrop(L, seed, w, h, dpr = 1) {
+  const soft = paintBackdrop(L, seed, w, h), c = canvas(w * 1.25 * dpr, h * 1.1 * dpr), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(soft, 0, 0, c.width, c.height);
+  return c;
+}
+
+function paintBackdrop(L, seed, w, h) {
   const t = THEMES[L.theme], k = 0.6, W = w * 1.25, H = h * 1.1, c = canvas(W * k, H * k), g = c.getContext('2d'), rnd = dice(seed + 3);
   const u = Math.max(26, Math.min(w, h) / 13); // one "tile" of scenery in screen pixels
   g.scale(k * u, k * u);
@@ -284,10 +292,16 @@ function drawButton(g, x, y, r, angle, face) {
   g.save(); g.translate(x, y);
   g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r * 1.12, 0, 7); g.fill();
   g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-  g.strokeStyle = '#c98a1c'; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, 0, r * 0.7, 0, 7); g.stroke();
+  if (!face) { g.strokeStyle = '#c98a1c'; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, 0, r * 0.7, 0, 7); g.stroke(); }
   g.strokeStyle = '#ffe9a8'; g.lineWidth = r * 0.16; g.beginPath(); g.arc(0, 0, r * 0.86, 3.5, 5.1); g.stroke();
-  g.save(); g.rotate(angle); g.fillStyle = face ? '#c98a1c' : INK; // with a face the holes fade back, so the eyes read
-  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.arc(a * r * 0.24, b * r * 0.24, r * 0.13, 0, 7); g.fill(); }
+  g.save(); g.rotate(angle);
+  if (face) { // stitches round the rim turn as it rolls, and leave the face clear
+    g.strokeStyle = '#9a6410'; g.lineWidth = r * 0.09; g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; g.beginPath(); g.moveTo(Math.cos(a - 0.17) * r * 0.85, Math.sin(a - 0.17) * r * 0.85); g.lineTo(Math.cos(a + 0.17) * r * 0.85, Math.sin(a + 0.17) * r * 0.85); g.stroke(); }
+  } else {
+    g.fillStyle = INK;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.arc(a * r * 0.24, b * r * 0.24, r * 0.13, 0, 7); g.fill(); }
+  }
   g.restore();
   if (face) drawFace(g, r, face);
   g.restore();
@@ -366,21 +380,23 @@ export function drawLoupe(g, x, y, W, H, dpr) {
 
 // ---- one frame
 export function draw(g, view) {
-  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, bend, now, rings = [], ghost } = view, t = THEMES[L.theme];
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const bw = W * 1.25, bh = H * 1.1, px = Math.max(0, Math.min(1, cam.x / L.w)), py = Math.max(0, Math.min(1, cam.y / L.h));
-  g.drawImage(backdrop, -(bw - W) * px, -(bh - H) * py, bw, bh);
+  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, bend, now, rings = [], ghost, shake = [0, 0] } = view, t = THEMES[L.theme];
+  const left = cam.x - cam.sx / cam.scale, right = left + W / cam.scale, top = cam.y - cam.sy / cam.scale, bottom = top + H / cam.scale;
+  const hem = L.h - 0.55, dx = Math.round(shake[0] * dpr), dy = Math.round(shake[1] * dpr);
+  const key = [cam.x.toFixed(3), cam.y.toFixed(3), cam.scale.toFixed(3), cam.sx.toFixed(1), cam.sy.toFixed(1), W, H, dpr].join();
+  const box = { left, right, top, bottom, hem, t }, moving = key !== layers.last || backdrop !== layers.backdrop || stage !== layers.stage;
+  layers.last = key; layers.backdrop = backdrop; layers.stage = stage;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (dx || dy) { g.fillStyle = t.hem; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
+  if (moving) { layers.key = ''; back(g, view, box, dx, dy); } // the camera moves: straight onto the screen
+  else { // still: kept, so the next frames only copy it
+    if (layers.key !== key) bake(view, key, box);
+    g.drawImage(layers.back, dx, dy);
+  }
 
+  g.setTransform(dpr, 0, 0, dpr, shake[0] * dpr, shake[1] * dpr);
   g.translate(cam.sx, cam.sy); g.scale(cam.scale, cam.scale); g.translate(-cam.x, -cam.y);
   g.lineCap = 'round'; g.lineJoin = 'round';
-  const left = cam.x - cam.sx / cam.scale, right = left + W / cam.scale, top = cam.y - cam.sy / cam.scale, bottom = top + H / cam.scale;
-  g.drawImage(stage, -1, -1, stage.width / stageUnit, stage.height / stageUnit);
-  g.fillStyle = fabric(t.body, t.weave || 'linen'); // the sides are walls of the same cloth
-  if (left < 0) g.fillRect(left, top, -left, bottom - top);
-  if (right > L.w) g.fillRect(L.w, top, right - L.w, bottom - top);
-  g.setLineDash([0.4, 0.3]);
-  for (const x of [-0.18, L.w + 0.18]) line(g, shade(t.body, 60), 0.07, [x, top], [x, bottom]);
-  g.setLineDash([]);
 
   g.save(); g.translate(0, 0.1); // the yarn's upper edge is what you roll on
   if (chalk) { g.setLineDash([0.3, 0.3]); for (const l of chalk) line(g, 'rgba(255,255,255,.9)', 0.13, ...l); g.setLineDash([]); }
@@ -421,7 +437,50 @@ export function draw(g, view) {
   for (const p of lint) { g.globalAlpha = Math.min(1, p.life * 3); g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, 0.09, 0, 7); g.fill(); }
   g.globalAlpha = 1;
 
-  const hem = L.h - 0.55, from = Math.floor(left) - 1; // a hem in front: whatever falls, falls behind it
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (moving) front(g, view, box, dx, dy);
+  else if (layers.front) { const h = Math.min(layers.front.height, g.canvas.height - layers.frontY); g.drawImage(layers.front, 0, 0, layers.front.width, h, dx, layers.frontY + dy, layers.front.width, h); } // the hem in front: whatever falls, falls behind it
+}
+
+// The camera's still layers, kept as two ready canvases in device pixels: behind (sky, level, side walls) and the hem in front.
+const layers = { key: '', last: '', back: null, front: null, frontY: 0 };
+function bake(view, key, box) {
+  const { W, H, dpr } = view, cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+  layers.key = key;
+  if (layers.back?.width !== cw || layers.back.height !== ch) layers.back = canvas(cw, ch);
+  back(layers.back.getContext('2d'), view, box, 0, 0);
+  const y0 = hemTop(view, box);
+  layers.frontY = y0;
+  if (y0 >= ch) { layers.front = null; return; }
+  if (layers.front?.width !== cw || layers.front.height < ch - y0) layers.front = canvas(cw, ch);
+  const g = layers.front.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch - y0 + 2);
+  front(g, view, box, 0, -y0);
+}
+const hemTop = ({ dpr, cam }, { hem }) => Math.max(0, Math.floor(((hem - 0.6 - cam.y) * cam.scale + cam.sy) * dpr) - 8);
+
+function back(g, { L, W, H, dpr, cam, backdrop, stage, stageUnit }, { left, right, top, bottom, t }, dx, dy) {
+  const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+  const px = Math.max(0, Math.min(1, cam.x / L.w)), py = Math.max(0, Math.min(1, cam.y / L.h));
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(backdrop, Math.round(-(backdrop.width - cw) * px) + dx, Math.round(-(backdrop.height - ch) * py) + dy);
+  g.setTransform(dpr, 0, 0, dpr, dx, dy);
+  g.translate(cam.sx, cam.sy); g.scale(cam.scale, cam.scale); g.translate(-cam.x, -cam.y);
+  g.lineCap = 'round';
+  g.drawImage(stage, -1, -1, stage.width / stageUnit, stage.height / stageUnit);
+  g.fillStyle = fabric(t.body, t.weave || 'linen'); // the sides are walls of the same cloth
+  if (left < 0) g.fillRect(left, top, -left, bottom - top);
+  if (right > L.w) g.fillRect(L.w, top, right - L.w, bottom - top);
+  g.setLineDash([0.4, 0.3]);
+  for (const x of [-0.18, L.w + 0.18]) line(g, shade(t.body, 60), 0.07, [x, top], [x, bottom]);
+  g.setLineDash([]);
+}
+
+function front(g, { dpr, cam }, { left, right, bottom, hem, t }, dx, dy) { // the hem along the bottom
+  g.setTransform(dpr, 0, 0, dpr, dx, dy);
+  g.translate(cam.sx, cam.sy); g.scale(cam.scale, cam.scale); g.translate(-cam.x, -cam.y);
+  g.lineCap = 'round';
+  const from = Math.floor(left) - 1;
   g.beginPath(); g.moveTo(from, bottom + 1); g.lineTo(from, hem);
   for (let x = from; x < right + 1; x++) g.quadraticCurveTo(x + 0.5, hem - 0.55, x + 1, hem);
   g.lineTo(right + 2, bottom + 1); g.closePath();
@@ -511,19 +570,65 @@ export function makeTitle(W, H) {
   const u = Math.min(W, H) / 13, rnd = dice(11), X = W / u, Y = H / u;
   return {
     u, X, Y, t: 0, hop: 0,
-    backdrop: makeBackdrop({ theme: 'meadow' }, 2, W, H),
+    backdrop: null,
     tufts: Array.from({ length: Math.ceil(X / 1.6) }, (_, i) => ({ x: i * 1.6 + rnd() * 1.2, kind: rnd() < 0.45 ? 'flower' : 'grass', c: CONFETTI[Math.floor(rnd() * CONFETTI.length)], s: 0.7 + rnd() * 0.5 })),
     bits: Array.from({ length: 12 }, (_, i) => ({ kind: KINDS[i % 4], color: CONFETTI[i % CONFETTI.length], size: 0.5 + rnd() * 0.4, x: rnd() * X, y: rnd() * Y, a: rnd() * 7, spin: (rnd() - 0.5) * 1.5, sway: rnd() * 7, fall: 0.35 + rnd() * 0.4 })),
   };
+}
+
+// The title's still parts, drawn once into canvases in device pixels: sky, bank, and the label (which then only sways).
+function bakeTitle(p, W, H, dpr, ground, path) {
+  const { u, X, Y } = p;
+  p.dpr = dpr;
+  p.backdrop = makeBackdrop({ theme: 'meadow' }, 2, W, H, dpr);
+  p.sky = canvas(W * dpr, H * dpr);
+  let g = p.sky.getContext('2d');
+  g.drawImage(p.backdrop, Math.round(-W * 0.125 * dpr), Math.round(-H * 0.05 * dpr));
+
+  p.bankY = Math.max(0, Math.floor((ground - 1) * u * dpr));
+  p.bank = canvas(W * dpr, H * dpr - p.bankY);
+  g = p.bank.getContext('2d');
+  g.setTransform(dpr * u, 0, 0, dpr * u, 0, -p.bankY); g.lineCap = 'round';
+  const bank = () => { g.beginPath(); g.moveTo(-1, Y + 1); for (let x = -1; x <= X + 1; x += 0.5) g.lineTo(x, path(x) + 0.45); g.lineTo(X + 1, Y + 1); g.closePath(); };
+  shadow(g, u * dpr, -0.1, 0.4, 0.35); bank(); g.fillStyle = fabric(THEMES.meadow.body, 'linen'); g.fill(); noShadow(g);
+  g.save(); bank(); g.clip();
+  g.beginPath(); for (let x = -1; x <= X + 1; x += 0.5) g.lineTo(x, path(x) + 0.45); for (let x = X + 1; x >= -1; x -= 0.5) g.lineTo(x, path(x) + 1.1 + Math.sin(x * 2.4) * 0.12);
+  g.fillStyle = fabric(THEMES.meadow.trim, 'felt'); g.fill();
+  g.setLineDash([0.25, 0.2]); line(g, shade(THEMES.meadow.body, 50), 0.07, ...Array.from({ length: Math.ceil(X) + 3 }, (_, i) => [i - 1, path(i - 1) + 1.6])); g.setLineDash([]);
+  g.restore();
+
+  g = canvas(1, 1).getContext('2d');
+  g.font = TITLE_FONT(10);
+  const words = X / Y < 1.1 ? ['Loose', 'Button'] : ['Loose Button'], widest = Math.max(...words.map((w) => g.measureText(w).width));
+  const size = Math.min(3.1, (X * 0.78) / widest * 10, Y * (words.length > 1 ? 0.11 : 0.15)), w = (widest * size) / 10 + size * 1.3, h = size * (words.length * 1.05 + 0.6);
+  const cy = Math.min(Y * 0.3, Y * 0.44 - h / 2 - 0.3) + 0.4, pad = 1;
+  const c = canvas((w + pad * 2) * u * dpr, (h + pad * 2) * u * dpr);
+  g = c.getContext('2d');
+  g.setTransform(u * dpr, 0, 0, u * dpr, c.width / 2, c.height / 2); g.lineCap = 'round'; g.lineJoin = 'round';
+  shadow(g, u * dpr, 0.25, 0.5, 0.45);
+  g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 0.7); g.fillStyle = fabric('#fff3d6', 'felt'); g.fill(); noShadow(g);
+  g.beginPath(); g.roundRect(-w / 2 + 0.28, -h / 2 + 0.28, w - 0.56, h - 0.56, 0.45);
+  g.setLineDash([0.32, 0.22]); g.lineWidth = 0.09; g.strokeStyle = YARN; g.stroke(); g.setLineDash([]);
+  for (const side of [-1, 1]) { g.fillStyle = INK; g.beginPath(); g.arc(side * w * 0.34, -h / 2 + 0.35, 0.1, 0, 7); g.fill(); }
+  g.font = TITLE_FONT(size); g.textAlign = 'center'; g.textBaseline = 'middle';
+  words.forEach((word, i) => {
+    const y = (i - (words.length - 1) / 2) * size * 1.05 + size * 0.05;
+    g.lineWidth = size * 0.22; g.strokeStyle = '#97234a'; g.strokeText(word, 0, y + size * 0.07);
+    g.fillStyle = YARN; g.fillText(word, 0, y);
+    g.lineWidth = size * 0.035; g.setLineDash([size * 0.09, size * 0.08]); g.strokeStyle = '#ffd2dc'; g.strokeText(word, 0, y); g.setLineDash([]);
+  });
+  p.label = { c, w, h, cy };
 }
 
 const TITLE_FONT = (px) => `900 ${px}px ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif`;
 export function drawTitle(g, p, W, H, dpr, dt, label = true) {
   p.t += dt;
   const { u, X, Y, t } = p;
+  const ground = Math.max(Y * 0.78, Y - 3.2), path = (x) => ground + Math.sin(x * 0.33 + 1) * 0.22;
+  if (p.dpr !== dpr) bakeTitle(p, W, H, dpr, ground, path);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(p.sky, 0, 0); // sky and hills, baked once
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const bw = W * 1.25, bh = H * 1.1, drift = (Math.sin(t * 0.07) + 1) / 2; // the far hills slide slowly
-  g.drawImage(p.backdrop, -(bw - W) * drift, -(bh - H) * 0.5, bw, bh);
   g.scale(u, u); g.lineCap = 'round'; g.lineJoin = 'round';
 
   // falling felt bits, far behind
@@ -535,15 +640,7 @@ export function drawTitle(g, p, W, H, dpr, dt, label = true) {
   }
   g.globalAlpha = 1;
 
-  // the ground: a felt bank with a green trim, and the sewn path along its top
-  const ground = Math.max(Y * 0.78, Y - 3.2), path = (x) => ground + Math.sin(x * 0.33 + 1) * 0.22;
-  const bank = () => { g.beginPath(); g.moveTo(-1, Y + 1); for (let x = -1; x <= X + 1; x += 0.5) g.lineTo(x, path(x) + 0.45); g.lineTo(X + 1, Y + 1); g.closePath(); };
-  shadow(g, u, -0.1, 0.4, 0.35); bank(); g.fillStyle = fabric(THEMES.meadow.body, 'linen'); g.fill(); noShadow(g);
-  g.save(); bank(); g.clip();
-  g.beginPath(); for (let x = -1; x <= X + 1; x += 0.5) g.lineTo(x, path(x) + 0.45); for (let x = X + 1; x >= -1; x -= 0.5) g.lineTo(x, path(x) + 1.1 + Math.sin(x * 2.4) * 0.12);
-  g.fillStyle = fabric(THEMES.meadow.trim, 'felt'); g.fill();
-  g.setLineDash([0.25, 0.2]); line(g, shade(THEMES.meadow.body, 50), 0.07, ...Array.from({ length: Math.ceil(X) + 3 }, (_, i) => [i - 1, path(i - 1) + 1.6])); g.setLineDash([]);
-  g.restore();
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(p.bank, 0, p.bankY); g.setTransform(dpr * u, 0, 0, dpr * u, 0, 0); // the felt bank, baked once
   for (const f of p.tufts) { // grass and felt flowers peeking over the bank
     const x = f.x, y = path(x) + 0.5, sway = Math.sin(t * 1.4 + x) * 0.08;
     if (f.kind === 'grass') for (const d of [-0.18, 0, 0.18]) line(g, shade(THEMES.meadow.trim, -30), 0.09, [x + d, y], [x + d * 1.8 + sway, y - 0.55 * f.s]);
@@ -569,27 +666,13 @@ export function drawTitle(g, p, W, H, dpr, dt, label = true) {
 
   if (!label) return { ground, labelBottom: 0 };
   // the name, on a felt label hung from two threads that sway a little
-  g.font = TITLE_FONT(10);
-  const words = X / Y < 1.1 ? ['Loose', 'Button'] : ['Loose Button'], widest = Math.max(...words.map((w) => g.measureText(w).width));
-  const size = Math.min(3.1, (X * 0.78) / widest * 10, Y * (words.length > 1 ? 0.11 : 0.15)), w = (widest * size) / 10 + size * 1.3, h = size * (words.length * 1.05 + 0.6);
-  const cy = Math.min(Y * 0.3, Y * 0.44 - h / 2 - 0.3) + 0.4, swing = Math.sin(t * 1.1) * 0.025;
+  const { w, h, cy } = p.label, swing = Math.sin(t * 1.1) * 0.025;
   for (const side of [-1, 1]) { // the threads from the top, pinned on the label
     const ax = X / 2 + side * w * 0.34, tx = X / 2 + Math.cos(swing) * side * w * 0.34 - Math.sin(swing) * (-h / 2 + 0.35), ty = cy + Math.sin(swing) * side * w * 0.34 + (-h / 2 + 0.35);
     line(g, '#97234a', 0.12, [ax, -1], [tx, ty]); line(g, YARN, 0.08, [ax, -1], [tx, ty]);
   }
   g.save(); g.translate(X / 2, cy); g.rotate(swing);
-  shadow(g, u, 0.25, 0.5, 0.45);
-  g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 0.7); g.fillStyle = fabric('#fff3d6', 'felt'); g.fill(); noShadow(g);
-  g.beginPath(); g.roundRect(-w / 2 + 0.28, -h / 2 + 0.28, w - 0.56, h - 0.56, 0.45);
-  g.setLineDash([0.32, 0.22]); g.lineWidth = 0.09; g.strokeStyle = YARN; g.stroke(); g.setLineDash([]);
-  for (const side of [-1, 1]) { g.fillStyle = INK; g.beginPath(); g.arc(side * w * 0.34, -h / 2 + 0.35, 0.1, 0, 7); g.fill(); }
-  g.font = TITLE_FONT(size); g.textAlign = 'center'; g.textBaseline = 'middle';
-  words.forEach((word, i) => {
-    const y = (i - (words.length - 1) / 2) * size * 1.05 + size * 0.05;
-    g.lineWidth = size * 0.22; g.strokeStyle = '#97234a'; g.strokeText(word, 0, y + size * 0.07);
-    g.fillStyle = YARN; g.fillText(word, 0, y);
-    g.lineWidth = size * 0.035; g.setLineDash([size * 0.09, size * 0.08]); g.strokeStyle = '#ffd2dc'; g.strokeText(word, 0, y); g.setLineDash([]);
-  });
+  g.drawImage(p.label.c, -p.label.c.width / (2 * dpr * u), -p.label.c.height / (2 * dpr * u), p.label.c.width / (dpr * u), p.label.c.height / (dpr * u));
   g.restore();
   return { ground, labelBottom: cy + h / 2 };
 }

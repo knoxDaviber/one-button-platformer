@@ -9,6 +9,8 @@ import { makeBackdrop, makeStage, draw, drawLoupe, THEMES, makeParty, drawParty,
 import { sound, play, wake, mute, music } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
+const shown = new Map(); // what each label shows, so a frame only touches the page when it changes
+const text = (id, value) => { if (shown.get(id) !== value) { shown.set(id, value); $(id).textContent = value; } };
 const canvas = $('game'), g = canvas.getContext('2d'), confetti = $('party'), pg = confetti.getContext('2d');
 const STORE = 'loose-button';
 const saved = { best: {}, daily: { day: 0, streak: 0 }, muted: false, told: {}, ...read() };
@@ -107,6 +109,7 @@ async function fillScreen() {
 function open(i, daily) {
   fillScreen();
   index = i; bare = parse(daily ? { ...daily, daily: true, chalk: false, hints: undefined, day: today() } : LEVELS[i]); // a daily counts for the day it was opened
+  clearTimeout(noteTimer); $('note').classList.add('away'); // a tip from the last level doesn't follow you
   lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null; deaths = 0; lastHint = ''; rings = []; ghost = null;
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
@@ -273,7 +276,7 @@ const fit = () => { const r = room(); return Math.min(r.w / bare.w, r.h / bare.h
 const runScale = () => (fit() >= 20 ? fit() : Math.max(fit(), Math.min(40, W / 14, H / 10))); // zoom in only on small tiles
 function scenery() {
   stageUnit = Math.round(Math.min(runScale() * dpr, 96, Math.sqrt(9e6 / ((bare.w + 2) * (bare.h + 2)))));
-  stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, Math.max(0, index), W, H);
+  stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, Math.max(0, index), W, H, dpr);
 }
 function view() { // where the camera wants to be
   const r = room(), scale = mode === 'sew' ? fit() : runScale(), whole = scale === fit(); // whole level in view
@@ -401,13 +404,13 @@ function frame(now) {
       hero.angle += (s.x - prev.x) / 0.42 * Math.hypot(1, s.slope);
       if (s.t % 5 === 0) tail = [...tail.slice(-11), [s.x, s.y + 0.34]];
     }
-    $('time').textContent = `${seconds(s.t)} s`;
+    text('time', `${seconds(s.t)} s`);
   }
   if (bare && mode !== 'menu' && mode !== 'title') {
     aim(dt);
     hero.squash *= Math.exp(-dt * 12);
     if (pluck) pluck.t += dt;
-    $('stars').textContent = starRow(count(s?.got ?? 0));
+    text('stars', starRow(count(s?.got ?? 0)));
     lint = lint.filter((p) => (p.life -= dt) > 0);
     for (const p of lint) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; }
     const k = clock * HZ, at = s || { ...bare.start, slope: 0, status: 'run' };
@@ -428,7 +431,7 @@ function frame(now) {
     const quake = shake * shake * 12, sx = quake ? (Math.random() - 0.5) * quake : 0, sy = quake ? (Math.random() - 0.5) * quake : 0;
     const charged = s?.charge >= 1 ? Math.sin(now / 18) * 0.03 : 0; // fully drawn: it trembles
     draw(g, {
-      L: bare, W, H, dpr, cam: { ...cam, sx: cam.sx + sx, sy: cam.sy + sy }, backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
+      L: bare, W, H, dpr, cam, shake: [sx, sy], backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
       cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
       bend: s?.charge && s.seg ? { from: s.seg.from, to: s.seg.to, x, y: y + 0.36, depth: pullDepth(s.seg, x) * s.charge } : null,
@@ -443,7 +446,8 @@ function frame(now) {
   }
   if (raw?.finger) drawLoupe(g, ...raw.finger, W, H, dpr);
   if (party && !drawParty(pg, party, W, H, dpr, dt)) { pg.clearRect(0, 0, confetti.width, confetti.height); party = null; }
-  $('paused').hidden = !(mode === 'run' && paused);
+  const hide = !(mode === 'run' && paused);
+  if ($('paused').hidden !== hide) $('paused').hidden = hide;
   requestAnimationFrame(frame);
 }
 
