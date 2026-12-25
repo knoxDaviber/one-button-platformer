@@ -58,3 +58,5 @@ See `docs/queue.md`. First: the user plays, especially pulling and chapters 4 to
 - Checked in headless Firefox at 1280x720 and 780x360: turning while paused, a wiped canvas, rolling on without a jump in time, sewing and the menu from pause. 72 tests pass. Not checked: a real phone, and how much battery it saves.
 - Not changed: sewing, the menu and the title still draw at full speed, because things move there.
 - Seen, not fixed: held upright at 360 px wide, the Home and sound buttons are cut off at the screen edges while rolling.
+
+- 2026-12-25: `share.jpg` + tags in `index.html`: a shared link shows a picture.
