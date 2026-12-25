@@ -3,9 +3,9 @@ One card = one session = one branch in its own worktree. A session touches only 
 The lead session merges one branch at a time, runs `npm test` after each merge, then ticks the card. At most two sessions at once: the laptop has 8 GB.
 
 ## Can start now, side by side
-- [ ] **Q1 Music and sound** (`src/sound.js`, its calls in `src/main.js`): a quiet tune per chapter made in code, mute covers it, sounds fit cloth and yarn.
+- [x] **Q1 Music and sound** (placeholder tunes and a chapter fanfare done; real sound check still open) (`src/sound.js`, its calls in `src/main.js`): a quiet tune per chapter made in code, mute covers it, sounds fit cloth and yarn.
 - [ ] **Q2 Looks** (`src/render.js`): screenshot all 19 levels, list the weakest things, fix the worst three. Keep the frame rate on a small laptop.
-- [ ] **Q3 Bug hunt** (reads everything, changes nothing): try to break sewing, swinging, pulling, the daily and saving; report with steps.
+- [x] **Q3 Bug hunt** (done; sewing, key and midnight-daily bugs fixed) (reads everything, changes nothing): try to break sewing, swinging, pulling, the daily and saving; report with steps.
 
 ## Waits for the user's playtest
 - [ ] **Q4 Chapter 3 complete** (`src/levels.js`): five more pull levels, if pulling feels good in the trial.
@@ -13,4 +13,5 @@ The lead session merges one branch at a time, runs `npm test` after each merge, 
 
 ## Later
 - [ ] **Q6 Chapter 4** (after Q4): jump, swing and pull combined. A press then depends on where the button is.
+- [ ] **Q8 Made dailies** (`src/daily.js`, a new `src/generate.js`): build a level from a seed of the day out of hand-made pieces, keep it only if the bot finishes it with all stars.
 - [ ] **Q7 Phone** (after it is online): try it on a real phone in landscape, fix what is wrong.

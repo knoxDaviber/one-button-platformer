@@ -370,3 +370,79 @@ export function draw(g, view) {
   g.fillStyle = fabric(t.hem, 'denim'); g.fill();
   g.setLineDash([0.22, 0.18]); line(g, shade(t.hem, 60), 0.06, [left, hem + 0.3], [right, hem + 0.3]); g.setLineDash([]);
 }
+
+// ---- a chapter is done: felt confetti shot from both corners, and a ribbon that drops in. Sizes in CSS pixels.
+const CONFETTI = [GOLD, YARN, '#7fc7d9', '#86c94f', '#ff9db2', '#fff3d6', '#9b7fd1'];
+const KINDS = ['button', 'heart', 'star', 'strip'];
+export function makeParty(W, H, title, sub) {
+  const bits = Array.from({ length: 96 }, (_, i) => {
+    const side = i % 2 ? 1 : -1, r = Math.random;
+    return {
+      kind: KINDS[i % 4], color: CONFETTI[(i >> 1) % CONFETTI.length], size: 11 + r() * 12,
+      x: side < 0 ? -12 : W + 12, y: H * (0.7 + r() * 0.25), vx: -side * (180 + r() * 520) * Math.min(1.4, W / 900), vy: -(520 + r() * 720) * Math.min(1.3, H / 700),
+      a: r() * 7, spin: (r() - 0.5) * 9, sway: r() * 7, wait: Math.floor(i / 32) * 0.35 + r() * 0.08,
+    };
+  });
+  return { t: 0, bits, title, sub };
+}
+
+// Moves the party on by dt and draws it. Gives false once it is over.
+export function drawParty(g, p, W, H, dpr, dt) {
+  p.t += dt;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const fade = Math.min(1, Math.max(0, (6.5 - p.t) / 1));
+  g.globalAlpha = fade;
+  for (const b of p.bits) {
+    if (p.t < b.wait) continue;
+    const drag = Math.exp(-1.6 * dt);
+    b.vx *= drag; b.vy = Math.min(b.vy * (b.vy < 0 ? drag : 1) + 950 * dt, 110);
+    b.x += (b.vx + (b.vy > 0 ? Math.sin(p.t * 3 + b.sway) * 40 : 0)) * dt; b.y += b.vy * dt; b.a += b.spin * dt;
+    g.save(); g.translate(b.x, b.y); g.rotate(b.a);
+    confetto(g, b, p.t);
+    g.restore();
+  }
+  ribbon(g, p, W, H);
+  g.globalAlpha = 1;
+  return p.t < 7.5;
+}
+
+function confetto(g, { kind, color, size: s, sway }, t) {
+  g.fillStyle = color;
+  if (kind === 'button') { // a little two-hole button in any colour
+    g.beginPath(); g.arc(0, 0, s * 0.55, 0, 7); g.fill();
+    g.strokeStyle = shade(color, -45); g.lineWidth = s * 0.08; g.beginPath(); g.arc(0, 0, s * 0.38, 0, 7); g.stroke();
+    g.fillStyle = shade(color, -80); for (const dx of [-1, 1]) { g.beginPath(); g.arc(dx * s * 0.14, 0, s * 0.08, 0, 7); g.fill(); }
+  }
+  else if (kind === 'heart') {
+    g.beginPath(); g.moveTo(0, s * 0.45);
+    g.bezierCurveTo(-s * 0.9, -s * 0.15, -s * 0.35, -s * 0.75, 0, -s * 0.25);
+    g.bezierCurveTo(s * 0.35, -s * 0.75, s * 0.9, -s * 0.15, 0, s * 0.45); g.fill();
+  } else if (kind === 'star') {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.25 : s * 0.6, a = (i * Math.PI) / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.fill();
+  } else { g.scale(1, Math.cos(t * 7 + sway)); g.fillRect(-s * 0.5, -s * 0.18, s, s * 0.36); } // a strip of felt, fluttering
+}
+
+function ribbon(g, { t, title, sub }, W, H) {
+  const k = Math.min(1, Math.max(0, (t - 0.15) / 0.6)), back = 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2; // drops in, overshoots a little
+  if (k <= 0) return;
+  const w = Math.min(520, W * 0.86), h = Math.min(86, H * 0.16), x = W / 2, y = -h + (Math.min(H * 0.17, 140) + h) * back;
+  g.save(); g.translate(x, y); g.rotate(Math.sin(t * 2.2) * 0.02);
+  g.shadowColor = 'rgba(20,14,40,.35)'; g.shadowBlur = 14; g.shadowOffsetY = 5;
+  g.fillStyle = LAPEL;
+  for (const side of [-1, 1]) { // the cut tails behind
+    g.beginPath(); g.moveTo(side * w * 0.42, -h * 0.3); g.lineTo(side * (w * 0.5 + h * 0.55), -h * 0.3);
+    g.lineTo(side * (w * 0.5 + h * 0.3), h * 0.12); g.lineTo(side * (w * 0.5 + h * 0.55), h * 0.55); g.lineTo(side * w * 0.42, h * 0.55); g.fill();
+  }
+  g.fillStyle = YARN; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 12); g.fill();
+  g.shadowColor = 'transparent';
+  g.setLineDash([9, 7]); g.lineWidth = 2.5; g.strokeStyle = '#ffd2dc';
+  g.beginPath(); g.roundRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14, 8); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#fff3d6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const font = (px) => `800 ${px}px ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif`;
+  g.font = font(Math.round(h * 0.36)); g.fillText(title, 0, -h * 0.1);
+  g.font = font(Math.round(h * 0.2)); g.fillStyle = '#ffe07a'; g.fillText(sub, 0, h * 0.24);
+  for (const side of [-1, 1]) drawButton(g, side * (w / 2 - h * 0.42), -h * 0.06, h * 0.2, t * side * 2); // two buttons sewn on
+  g.restore();
+}

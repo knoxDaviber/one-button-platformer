@@ -1,13 +1,23 @@
-// Small sounds made on the spot. Nothing plays before the first press: browsers require that.
-let ctx = null;
+// Small sounds and a quiet tune per chapter, all made on the spot. Nothing plays before the first press: browsers require that.
+let ctx = null, bus = null, band = null; // bus: everything; band: the music, so it can duck under a fanfare
 export const sound = { muted: false };
 
 export function wake() {
-  ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    bus = ctx.createGain(); bus.connect(ctx.destination);
+    band = ctx.createGain(); band.connect(bus);
+    mute(sound.muted);
+  }
   if (ctx.state === 'suspended') ctx.resume();
 }
 
-function note(from, to, length, type = 'triangle', volume = 0.12, wait = 0) {
+export function mute(on) {
+  sound.muted = on;
+  if (bus) bus.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.02);
+}
+
+function note(from, to, length, type = 'triangle', volume = 0.12, wait = 0, out = bus) {
   if (!ctx || sound.muted) return;
   const at = ctx.currentTime + wait, osc = ctx.createOscillator(), gain = ctx.createGain();
   osc.type = type;
@@ -15,9 +25,11 @@ function note(from, to, length, type = 'triangle', volume = 0.12, wait = 0) {
   osc.frequency.exponentialRampToValueAtTime(to, at + length);
   gain.gain.setValueAtTime(volume, at);
   gain.gain.exponentialRampToValueAtTime(0.001, at + length);
-  osc.connect(gain).connect(ctx.destination);
+  osc.connect(gain).connect(out);
   osc.start(at); osc.stop(at + length);
 }
+
+const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
 export const play = {
   jump: () => note(330, 620, 0.12),
@@ -32,4 +44,81 @@ export const play = {
   pull: (length) => { const f = 700 / (1 + length * 0.16); note(f, f * 0.995, 0.7, 'triangle', 0.18); note(f * 2, f * 2, 0.35, 'sine', 0.07); }, // longer is lower
   die: () => { note(300, 70, 0.3, 'triangle', 0.16); note(700, 200, 0.08, 'square', 0.03); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => note(f, f, 0.35, 'triangle', 0.12, i * 0.09)),
+  fanfare: () => { // a chapter is done: a little march up, a held chord and a twinkle on top
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    band.gain.cancelScheduledValues(t); band.gain.setTargetAtTime(0.15, t, 0.05); band.gain.setTargetAtTime(1, t + 3.2, 0.4);
+    [[72, 0], [76, 0.13], [79, 0.26], [84, 0.39], [79, 0.6], [84, 0.73]].forEach(([m, at]) => note(hz(m), hz(m), 0.22, 'triangle', 0.12, at));
+    for (const m of [72, 76, 79, 84, 88]) note(hz(m), hz(m) * 1.003, 1.6, 'triangle', 0.06, 0.95);
+    note(hz(48), hz(48), 1.6, 'sine', 0.18, 0.95);
+    [88, 91, 96, 100].forEach((m, i) => note(hz(m), hz(m), 0.4, 'sine', 0.04, 1.15 + i * 0.12));
+  },
 };
+
+// ---- the tunes. One group per eighth note: a number is semitones above the part's root,
+// '-' holds the note before, '.' is quiet. '|' only splits bars to make them readable.
+const TUNES = [
+  { // the sewing table: a music box waltz in C
+    bpm: 100, parts: [
+      { root: 72, voice: 'box', notes: '0 - 4 - 7 - | 12 - - - 11 - | 9 - 7 - 4 - | 5 - - - . . | 4 - 5 - 7 - | 9 - 7 - 4 - | 2 - 4 - 2 - | 0 - - - . .' },
+      { root: 48, voice: 'bass', notes: '0 . 7 . 12 . | 0 . 7 . 12 . | 5 . 9 . 12 . | 5 . 9 . 12 . | 0 . 7 . 12 . | 5 . 9 . 12 . | 7 . 11 . 14 . | 0 . 7 . 12 .' },
+    ],
+  },
+  { // the barn: a hoedown on a little banjo in G
+    bpm: 118, parts: [
+      { root: 67, voice: 'pluck', notes: '0 2 4 - 7 - 4 2 | 0 - 0 - -5 - . . | 5 4 2 - 4 - 2 0 | 2 - - - . . . . | 0 2 4 - 7 - 9 7 | 12 - 9 - 7 - 4 - | 5 4 2 - 4 2 -1 2 | 0 - - - . . . .' },
+      { root: 43, voice: 'bass', notes: '0 . 7 . 0 . 7 . | 0 . 7 . 0 . 7 . | 5 . 12 . 5 . 12 . | 7 . 14 . 7 . 14 . | 0 . 7 . 0 . 7 . | 5 . 12 . 5 . 12 . | 5 . 12 . 7 . 14 . | 0 . 7 . 0 . 7 .' },
+      { root: 79, voice: 'tick', notes: '. 0 . 0 . 0 . 0' },
+    ],
+  },
+  { // the music room: a slow harp in F
+    bpm: 80, parts: [
+      { root: 65, voice: 'harp', notes: '0 4 7 12 16 12 7 4 | -3 0 4 9 12 9 4 0 | -7 -3 0 5 9 5 0 -3 | -5 -1 2 7 11 7 2 -1' },
+      { root: 77, voice: 'box', notes: '0 - - - 2 - 0 - | -3 - - - - - . . | -3 - - - -7 - - - | -5 - - - - - . .' },
+      { root: 41, voice: 'bass', notes: '0 - - - - - - - | -3 - - - - - - - | -7 - - - - - - - | -5 - - - - - - -' },
+    ],
+  },
+];
+
+// Each voice: wave, volume, the longest a note rings in seconds, and an overtone (times the pitch) or 0.
+const VOICES = { box: ['sine', 0.05, 0.9, 3], bass: ['sine', 0.07, 0.5, 0], pluck: ['triangle', 0.05, 0.28, 2], tick: ['square', 0.006, 0.03, 0], harp: ['triangle', 0.035, 1.3, 2] };
+
+export function parts(tune) {
+  return tune.parts.map(({ root, voice, notes }) => {
+    const steps = notes.split(/\s+/).filter((t) => t && t !== '|'), events = [];
+    steps.forEach((t, i) => {
+      if (t === '-') { if (events.at(-1)?.end === i) events.at(-1).end++; }
+      else if (t !== '.') events.push({ at: i, end: i + 1, midi: root + Number(t) });
+    });
+    return { voice: VOICES[voice], length: steps.length, events };
+  });
+}
+export const SONGS = TUNES.map((t) => ({ ...t, parsed: parts(t) }));
+
+let tune = null, eighth = 0, nextAt = 0, timer = 0;
+
+// Starts chapter i's tune, or stops the music with null. The same chapter again keeps it going.
+export function music(i) {
+  const next = SONGS[i] ?? null;
+  if (next === tune) return;
+  tune = next; eighth = 0; nextAt = 0;
+  clearInterval(timer);
+  if (tune) timer = setInterval(schedule, 60);
+}
+
+function schedule() { // plans the next quarter second of notes ahead, so the timer's hiccups don't show
+  if (!ctx || ctx.state !== 'running' || document.hidden || sound.muted) { nextAt = 0; return; }
+  const beat = 60 / tune.bpm / 2;
+  if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.08;
+  while (nextAt < ctx.currentTime + 0.25) {
+    for (const { voice: [wave, volume, ring, over], length, events } of tune.parsed) {
+      const step = eighth % length;
+      for (const e of events) if (e.at === step) {
+        const f = hz(e.midi), last = Math.min(ring, (e.end - e.at) * beat + 0.15), wait = nextAt - ctx.currentTime;
+        note(f, f, last, wave, volume, wait, band);
+        if (over) note(f * over, f * over, last * 0.4, 'sine', volume * 0.18, wait, band);
+      }
+    }
+    eighth++; nextAt += beat;
+  }
+}

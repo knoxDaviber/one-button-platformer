@@ -10,6 +10,19 @@ export function lengthOf(pts) {
 
 export const inCloth = (L, [x, y]) => cellAt(L, Math.floor(x), Math.floor(y)) !== '.';
 
+// How far a needle gets from `from` (outside cloth) toward `to`: right up to the first cloth in the way, never through it.
+export function clearPath(L, from, to) {
+  const at = (k) => [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
+  const n = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.05);
+  for (let i = 1; i <= n; i++) {
+    if (!inCloth(L, at(i / n))) continue;
+    let free = (i - 1) / n, hit = i / n;
+    for (let j = 0; j < 8; j++) { const mid = (free + hit) / 2; if (inCloth(L, at(mid))) hit = mid; else free = mid; }
+    return at(free);
+  }
+  return to;
+}
+
 // raw: points in tiles. Gives back an evenly spaced, smoothed line with its ends sewn to nearby pegs or cloth.
 // With one end on a peg and the other in the air, or too steep to roll on, it hangs: two points, straight down.
 export function sew(L, raw) {

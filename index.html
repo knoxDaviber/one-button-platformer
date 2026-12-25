@@ -50,6 +50,13 @@
   #paused { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; pointer-events: none; font-size: 26px; }
   #mute.off svg path:last-child { display: none; }
   #mute svg, #home svg { width: 24px; height: 24px; vertical-align: middle; }
+  #party { z-index: 5; pointer-events: none; }
+  #note { position: fixed; left: 0; right: 0; top: 74px; margin: auto; width: fit-content; max-width: 90vw; padding: 10px 18px; z-index: 4; pointer-events: none;
+    background: var(--cream); border-radius: 14px; outline: 2px dashed var(--yarn); outline-offset: -6px; box-shadow: 0 4px 14px #140e2880; text-align: center;
+    transition: opacity .3s, transform .3s; }
+  #note.away { opacity: 0; transform: translateY(-12px); }
+  .nudge { animation: nudge .9s ease-in-out 4; }
+  @keyframes nudge { 50% { transform: scale(1.18); box-shadow: 0 0 0 5px var(--gold), 0 3px 8px #140e2866; } }
   @media (max-height: 479px) { /* phone on its side: buttons go to the edges, the level keeps the height */
     #top { flex-direction: column; align-items: flex-start; right: auto; }
     #name { position: fixed; left: 64px; bottom: 4px; font-size: 15px; }
@@ -68,7 +75,7 @@
 <canvas id="game" aria-label="The level. Drag to sew a path for the button, then press Go. While it rolls, press Space or tap to jump."></canvas>
 <div id="top" class="bar">
   <button id="home" aria-label="All levels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9H4z"/></svg></button>
-  <button id="sew">Sew</button>
+  <button id="sew" title="Back to sewing: change your thread, then Go to roll again (Esc)">Sew</button>
   <span id="name" class="label"></span>
   <span id="stars" class="label"></span>
   <span id="time" class="label"></span>
@@ -80,6 +87,7 @@
   <button id="undo">Undo</button>
   <button id="go" class="main">Go</button>
 </div>
+<div id="note" class="away" role="status"></div>
 <div id="paused" class="label" hidden>Paused. Press to roll on</div>
 <main id="menu" class="card">
   <h1>Loose Button</h1>
@@ -94,6 +102,7 @@
   <p id="won-best"></p>
   <div class="row"><button id="again">Sew again</button><button id="next" class="main">Next</button></div>
 </section>
+<canvas id="party" aria-hidden="true"></canvas>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

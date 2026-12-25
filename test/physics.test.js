@@ -95,3 +95,20 @@ test('a line drawn near a ledge is sewn onto it', () => {
   const pts = sew(gap, [[4.7, 3.4], [11.3, 4.6]]);
   assert.equal(pts[0][1], 4); assert.equal(pts.at(-1)[1], 4);
 });
+
+test('a needle stops at the first cloth in its way, even when the finger comes out the other side', async () => {
+  const { clearPath } = await import('../src/thread.js');
+  const wall = field('................', '........#.......', '........#.......', '.S......#....G..', '################');
+  const [x, y] = clearPath(wall, [5, 2.5], [12, 2.5]);
+  assert.ok(x < 8 && x > 7.95 && y === 2.5, `stopped at ${x}`);
+  assert.deepEqual(clearPath(wall, [5, 0.5], [12, 0.5]), [12, 0.5], 'over the top is free');
+});
+
+test('every tune parses into real notes', async () => {
+  const { SONGS } = await import('../src/sound.js');
+  assert.equal(SONGS.length, 3, 'one per chapter');
+  for (const song of SONGS) for (const part of song.parsed) {
+    assert.ok(part.voice, 'known voice');
+    assert.ok(part.events.length && part.events.every((e) => Number.isFinite(e.midi) && e.midi > 30 && e.midi < 100 && e.end > e.at));
+  }
+});

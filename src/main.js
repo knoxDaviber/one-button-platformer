@@ -3,25 +3,26 @@ import { HZ, RESPAWN } from './config.js';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { dailyLevel, dailyIndex, today } from './daily.js';
 import { parse, withThread, newState, step, EV } from './physics.js';
-import { sew, lengthOf, inCloth } from './thread.js';
-import { makeBackdrop, makeStage, draw, THEMES } from './render.js';
-import { sound, play, wake } from './sound.js';
+import { sew, lengthOf, inCloth, clearPath } from './thread.js';
+import { makeBackdrop, makeStage, draw, THEMES, makeParty, drawParty } from './render.js';
+import { sound, play, wake, mute, music } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
-const canvas = $('game'), g = canvas.getContext('2d');
+const canvas = $('game'), g = canvas.getContext('2d'), confetti = $('party'), pg = confetti.getContext('2d');
 const STORE = 'loose-button';
-const saved = { best: {}, daily: { day: 0, streak: 0 }, muted: false, ...read() };
+const saved = { best: {}, daily: { day: 0, streak: 0 }, muted: false, told: {}, ...read() };
 function read() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* private mode: play on without saving */ } }
 
 let mode = 'menu';           // menu, sew, run, won
 let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
-let lines = [], raw = null, tries = 0, marks = [];
+let lines = [], raw = null, rawCost = 0, tries = 0, marks = [];
 let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
-let W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
+let party = null, W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
 
 const used = () => lines.reduce((sum, l) => sum + lengthOf(l), 0);
-const left = () => bare.thread - used() - (raw ? lengthOf(raw) : 0);
+const left = () => bare.thread - used() - (raw ? rawCost : 0);
+const cost = (pts) => (pts.length > 1 ? lengthOf(sew(bare, pts)) : 0); // the thread a drawn line takes once sewn
 const seconds = (t) => (t / HZ).toFixed(1);
 
 // ---- screens
@@ -30,6 +31,7 @@ function show(next) {
   document.body.dataset.mode = mode;
   raw = null; held.clear();
   if (mode === 'menu') {
+    music(null);
     $('levels').replaceChildren(...CHAPTERS.flatMap((title, c) => {
       const head = document.createElement('h2'), row = document.createElement('div');
       head.textContent = title;
@@ -54,9 +56,22 @@ function show(next) {
     $('won-stats').textContent = `${seconds(s.t)} s with ${used().toFixed(1)} thread, ${tries} ${tries === 1 ? 'try' : 'tries'}`;
     $('won-best').textContent = !bare.daily ? `Best: ${seconds(best.t)} s, ${best.thread.toFixed(1)} thread`
       : s.got === 7 ? `Daily done. ${saved.daily.streak} in a row` : 'The daily needs all three stars';
-    $('next').textContent = end ? 'All levels' : 'Next';
+    $('next').textContent = end ? 'All levels' : chapterEnd() ? 'Next chapter' : 'Next';
   }
   gauge();
+}
+
+// The last level of a chapter, played as itself (not as a daily).
+const chapterEnd = () => !bare.daily && LEVELS[index + 1]?.chapter !== bare.chapter;
+
+// A tip that shows once ever, for things the game can't say with a picture. `point` is a button to wiggle.
+let noteTimer = 0;
+function tell(key, text, point) {
+  if (saved.told[key]) return;
+  saved.told[key] = 1; save();
+  $('note').textContent = text; $('note').classList.remove('away');
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').classList.add('away'), 5500);
+  if (point) { $(point).classList.remove('nudge'); void $(point).offsetWidth; $(point).classList.add('nudge'); }
 }
 
 const number = (i) => i + 1 - LEVELS.findIndex((l) => l.chapter === LEVELS[i].chapter);
@@ -64,10 +79,11 @@ const count = (bits) => (bits & 1) + (bits >> 1 & 1) + (bits >> 2 & 1);
 const starRow = (n = 0) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 function open(i, daily) {
-  index = i; bare = parse(daily ? dailyLevel(i) : LEVELS[i]);
+  index = i; bare = parse(daily ? { ...dailyLevel(i), day: today() } : LEVELS[i]); // a daily counts for the day it was opened
   lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null;
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
+  music(bare.chapter);
   rethread(); scenery(); show('sew');
 }
 
@@ -107,14 +123,17 @@ function press(id) {
 }
 let wonAt = 0;
 
-const tileAt = (e) => [(e.clientX - cam.sx) / cam.scale + cam.x, (e.clientY - cam.sy) / cam.scale + cam.y];
+const tileAt = (e) => { // while sewing, where the camera is heading: it may still be zooming out after a run
+  const c = mode === 'sew' ? view() : cam;
+  return [(e.clientX - c.sx) / c.scale + c.x, (e.clientY - c.sy) / c.scale + c.y];
+};
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   if (mode !== 'sew') return press(e.pointerId);
   wake();
   if (raw || !cam) return;
   canvas.setPointerCapture(e.pointerId);
-  raw = []; raw.id = e.pointerId; stitch(e);
+  raw = []; raw.id = e.pointerId; rawCost = 0; stitch(e);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (raw?.id !== e.pointerId) return;
@@ -122,28 +141,28 @@ canvas.addEventListener('pointermove', (e) => {
   for (const m of between.length ? between : [e]) stitch(m);
 });
 function stitch(e) {
-  let p = tileAt(e);
-  const from = raw.at(-1);
-  if (inCloth(bare, p)) { // sew right up to the edge of the cloth
-    if (!from) return;
-    let free = from;
-    for (let i = 0; i < 8; i++) { const mid = [(free[0] + p[0]) / 2, (free[1] + p[1]) / 2]; if (inCloth(bare, mid)) p = mid; else free = mid; }
-    p = free;
+  const p = tileAt(e), from = raw.at(-1);
+  if (!from) { if (!inCloth(bare, p)) raw.push(p); return; }
+  const to = clearPath(bare, from, p), d = Math.hypot(to[0] - from[0], to[1] - from[1]), room = bare.thread - used();
+  if (d < 0.12 || rawCost >= room) return;
+  const at = (k) => [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
+  let k = 1, c = cost([...raw, to]);
+  if (c > room) { // snapping to a peg or cloth can cost more than the finger moved: go only as far as the spool reaches
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (cost([...raw, at(mid)]) > room) hi = mid; else lo = mid; }
+    if (lo * d < 0.05) return;
+    k = lo; c = cost([...raw, at(k)]);
   }
-  if (from) {
-    const d = Math.hypot(p[0] - from[0], p[1] - from[1]), rest = left();
-    if (d < 0.12 || rest <= 0) return;
-    const k = Math.min(1, rest / d);
-    raw.push([from[0] + (p[0] - from[0]) * k, from[1] + (p[1] - from[1]) * k]);
-    if (Math.floor(lengthOf(raw)) > Math.floor(lengthOf(raw) - d)) play.stitch();
-  } else raw.push(p);
+  const before = rawCost;
+  raw.push(at(k)); rawCost = c;
+  if (Math.floor(c) > Math.floor(before)) play.stitch();
   gauge();
 }
 function release(e) {
   held.delete(e.pointerId);
   if (raw?.id !== e.pointerId) return;
   if (lengthOf(raw) > 0.8) lines.push(sew(bare, raw));
-  raw = null; rethread();
+  raw = null; rawCost = 0; rethread();
 }
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release);
 
@@ -154,9 +173,9 @@ window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'BUTTON') return; // let the focused button have it
   e.preventDefault();
   if (e.repeat) return;
-  if (mode === 'sew') go(); else if (mode === 'menu') open(firstOpen()); else press('key');
+  if (mode === 'sew') go(); else if (mode === 'menu') open(firstOpen()); else press(e.code); // Space and Up are two keys
 });
-window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.key === 'ArrowUp') held.delete('key'); });
+window.addEventListener('keyup', (e) => held.delete(e.code));
 const pause = () => { held.clear(); if (mode === 'run') paused = true; };
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -165,7 +184,7 @@ for (const type of ['contextmenu', 'touchstart']) canvas.addEventListener(type, 
 function undo() { if (lines.pop()) { play.snip(); rethread(); } }
 const firstOpen = () => Math.max(0, LEVELS.findIndex((l) => !saved.best[l.name]));
 function setMute(on) {
-  sound.muted = saved.muted = on; save();
+  mute(on); saved.muted = on; save();
   $('mute').setAttribute('aria-pressed', on); $('mute').classList.toggle('off', on);
 }
 const on = (id, act) => { $(id).onclick = (e) => { e.currentTarget.blur(); wake(); act(); }; };
@@ -175,7 +194,7 @@ on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('sta
 // ---- size and camera
 function resize() {
   W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 3);
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  for (const c of [canvas, confetti]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
   cam = null;
   if (bare) scenery();
 }
@@ -188,7 +207,7 @@ function scenery() {
   stageUnit = Math.round(Math.min(runScale() * dpr, 96, Math.sqrt(9e6 / ((bare.w + 2) * (bare.h + 2)))));
   stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, index, W, H);
 }
-function aim(dt) {
+function view() { // where the camera wants to be
   const r = room(), scale = mode === 'sew' ? fit() : runScale(), whole = scale === fit(); // whole level in view
   let x = bare.w / 2, y = bare.h / 2;
   if (!whole && s) {
@@ -198,6 +217,10 @@ function aim(dt) {
   }
   const to = { x, y, scale, sx: r.x + r.w / 2, sy: r.y + r.h / 2 };
   if (!whole) { to.sx = W / 2; to.sy = H / 2; }
+  return to;
+}
+function aim(dt) {
+  const to = view();
   if (!cam) cam = to;
   else for (const k in to) cam[k] += (to[k] - cam[k]) * (1 - Math.exp(-dt * (mode === 'sew' ? 9 : k === 'x' ? 4 : 6)));
 }
@@ -216,11 +239,13 @@ function events(ev) {
   if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); }
   if (ev & EV.PULL) { play.pull(prev.seg.to - prev.seg.from); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; }
   if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); }
-  if (ev & EV.DIE) { play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0; }
+  if (ev & EV.DIE) { tell('sew', 'Want a different path? Tap Sew (or Esc) to change your thread, then Go', 'sew'); play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0; }
   if (ev & EV.WIN) {
-    play.win(); fluff(16, '#ffe9a8'); wonAt = performance.now();
+    fluff(16, '#ffe9a8'); wonAt = performance.now();
+    if (chapterEnd()) { play.fanfare(); party = makeParty(W, H, `Chapter ${bare.chapter + 1} done!`, CHAPTERS[bare.chapter]); }
+    else play.win();
     if (bare.daily) {
-      const day = today(), was = saved.daily;
+      const day = bare.day, was = saved.daily;
       if (s.got === 7 && was.day !== day) saved.daily = { day, streak: day - was.day === 1 ? was.streak + 1 : 1 };
     } else {
       const best = saved.best[bare.name];
@@ -237,6 +262,7 @@ function frame(now) {
     else for (clock += dt; clock >= 1 / HZ && s.status === 'run'; clock -= 1 / HZ) {
       Object.assign(prev, s); step(L, s, held.size > 0);
       if (s.ev) events(s.ev);
+      if (s.wall && !L.pull && !saved.told.wall) tell('wall', 'Touching a wall in the air? Press to jump off it');
       hero.angle += (s.x - prev.x) / 0.42 * Math.hypot(1, s.slope);
       if (s.t % 5 === 0) tail = [...tail.slice(-11), [s.x, s.y + 0.34]];
     }
@@ -258,6 +284,7 @@ function frame(now) {
       hero: at.status === 'dead' ? null : { x, y, slope: at.slope, angle: hero.angle, squash: hero.squash },
     });
   }
+  if (party && !drawParty(pg, party, W, H, dpr, dt)) { pg.clearRect(0, 0, confetti.width, confetti.height); party = null; }
   $('paused').hidden = !(mode === 'run' && paused);
   requestAnimationFrame(frame);
 }
