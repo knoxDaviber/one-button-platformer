@@ -5,7 +5,7 @@ import { dailyLevel, dailyIndex, today } from './daily.js';
 import { parse, withThread, newState, step, EV, pullDepth } from './physics.js';
 import { FEEL } from './config.js';
 import { sew, lengthOf, inCloth, clearPath } from './thread.js';
-import { makeBackdrop, makeStage, draw, drawLoupe, THEMES, makeParty, drawParty } from './render.js';
+import { makeBackdrop, makeStage, draw, drawLoupe, THEMES, makeParty, drawParty, makeTitle, drawTitle } from './render.js';
 import { sound, play, wake, mute, music } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,11 +15,11 @@ const saved = { best: {}, daily: { day: 0, streak: 0 }, muted: false, told: {}, 
 function read() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* private mode: play on without saving */ } }
 
-let mode = 'menu';           // menu, sew, run, won
+let mode = 'title';          // title, menu (the levels), sew, run, won
 let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
 let lines = [], raw = null, rawCost = 0, reach = THREAD.snap, tries = 0, marks = [];
 let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
-let party = null, W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
+let party = null, title = null, labelAt = 0, W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
 
 const used = () => lines.reduce((sum, l) => sum + lengthOf(l), 0);
 const left = () => bare.thread - used() - (raw ? rawCost : 0);
@@ -31,9 +31,16 @@ function show(next) {
   mode = next;
   document.body.dataset.mode = mode;
   raw = null; held.clear();
-  if (mode !== 'menu' && !history.state) history.pushState(1, ''); // so a phone's Back goes to the levels, not off the page
+  if (mode !== 'title' && !history.state) history.pushState(1, ''); // so a phone's Back goes to the levels, not off the page
+  if (mode === 'title' || mode === 'menu') { music(0); document.body.style.background = THEMES.meadow.hem; }
+  if (mode === 'title') {
+    const played = LEVELS.some((l) => saved.best[l.name]), i = firstOpen(), all = LEVELS.every((l) => saved.best[l.name]);
+    $('title').classList.toggle('fresh', !played);
+    $('resume').textContent = !played ? '' : all ? 'Every level sewn. Try the daily!' : `${CHAPTERS[LEVELS[i].chapter]} · ${number(i)}. ${LEVELS[i].name}`;
+    $('start').lastChild.textContent = played && !all ? 'Continue' : 'Play';
+    dailyLabel();
+  }
   if (mode === 'menu') {
-    music(null);
     $('levels').replaceChildren(...CHAPTERS.flatMap((title, c) => {
       const head = document.createElement('h2'), row = document.createElement('div');
       head.textContent = title;
@@ -48,8 +55,6 @@ function show(next) {
       });
       return [head, row];
     }));
-    const { day, streak } = saved.daily, gap = today() - day;
-    $('daily').textContent = gap === 0 ? `Today is done. ${streak} in a row` : gap === 1 && streak ? `Daily, ${streak} in a row` : 'Daily';
   }
   if (mode === 'won') {
     const best = saved.best[bare.name], end = bare.daily || index === LEVELS.length - 1;
@@ -61,6 +66,12 @@ function show(next) {
     $('next').textContent = end ? 'All levels' : chapterEnd() ? 'Next chapter' : 'Next';
   }
   gauge();
+}
+
+function dailyLabel() {
+  if (making) return;
+  const { day, streak } = saved.daily, gap = today() - day;
+  $('daily').textContent = gap === 0 ? `Daily done · ${streak} in a row` : gap === 1 && streak ? `Daily · ${streak} in a row` : 'Daily';
 }
 
 // The last level of a chapter, played as itself (not as a daily).
@@ -145,6 +156,7 @@ const tileAt = (e) => { // while sewing, where the camera is heading: it may sti
 };
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (mode === 'title') { wake(); return open(firstOpen()); } // a tap anywhere plays
   if (mode !== 'sew') return press(e.pointerId);
   wake();
   if (raw || !cam) return;
@@ -187,30 +199,31 @@ function release(e) {
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release);
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') return mode === 'run' || mode === 'won' ? backToSewing() : show('menu');
+  if (e.key === 'Escape') return mode === 'run' || mode === 'won' ? backToSewing() : show(mode === 'sew' ? 'menu' : 'title');
   if (mode === 'sew' && (e.key === 'Backspace' || (e.key === 'z' && (e.ctrlKey || e.metaKey)))) return undo();
   if (e.code !== 'Space' && e.key !== 'ArrowUp') return;
   if (e.target.tagName === 'BUTTON') return; // let the focused button have it
   e.preventDefault();
   if (e.repeat) return;
-  if (mode === 'sew') go(); else if (mode === 'menu') open(firstOpen()); else press(e.code); // Space and Up are two keys
+  if (mode === 'sew') go(); else if (mode === 'menu' || mode === 'title') { wake(); open(firstOpen()); } else press(e.code); // Space and Up are two keys
 });
 window.addEventListener('keyup', (e) => held.delete(e.code));
 const pause = () => { held.clear(); if (mode === 'run') paused = true; };
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-window.addEventListener('popstate', () => { if (mode !== 'menu') show('menu'); });
+window.addEventListener('popstate', () => { if (mode !== 'title') show(mode === 'menu' ? 'title' : 'menu'); });
 for (const type of ['contextmenu', 'touchstart']) canvas.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
 function undo() { if (lines.pop()) { play.snip(); rethread(); } }
 const firstOpen = () => Math.max(0, LEVELS.findIndex((l) => !saved.best[l.name]));
 function setMute(on) {
   mute(on); saved.muted = on; save();
-  $('mute').setAttribute('aria-pressed', on); $('mute').classList.toggle('off', on);
+  for (const id of ['mute', 'mute2']) { $(id).setAttribute('aria-pressed', on); $(id).classList.toggle('off', on); }
 }
 const on = (id, act) => { $(id).onclick = (e) => { e.currentTarget.blur(); wake(); act(); }; };
 on('go', go); on('undo', undo); on('sew', backToSewing); on('again', backToSewing); on('next', next);
-on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('start', () => open(firstOpen())); on('daily', playDaily);
+on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('mute2', () => setMute(!sound.muted));
+on('back', () => show('title')); on('to-levels', () => show('menu')); on('start', () => open(firstOpen())); on('daily', playDaily);
 
 // Today's daily is made from the date (src/generate.js) and kept for the day. If that fails, a known level, flipped.
 let making = false;
@@ -220,7 +233,7 @@ function playDaily() {
   if (making) return;
   making = true; $('daily').disabled = true; $('daily').textContent = "Sewing today's daily…";
   const done = (level) => {
-    making = false; $('daily').disabled = false;
+    making = false; $('daily').disabled = false; dailyLabel();
     if (level) { saved.made = { day, level }; save(); open(-1, level); }
     else open(dailyIndex(day), dailyLevel(dailyIndex(day)));
   };
@@ -239,7 +252,7 @@ function resize() {
   const css = getComputedStyle(document.documentElement);
   for (const side in inset) inset[side] = parseFloat(css.getPropertyValue(`--${side}`)) || 0;
   for (const c of [canvas, confetti]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-  cam = null;
+  cam = null; title = null;
   if (bare) scenery();
 }
 const inset = { t: 0, r: 0, b: 0, l: 0 }; // notch and home bar
@@ -318,7 +331,7 @@ function frame(now) {
     }
     $('time').textContent = `${seconds(s.t)} s`;
   }
-  if (bare && mode !== 'menu') {
+  if (bare && mode !== 'menu' && mode !== 'title') {
     aim(dt);
     hero.squash *= Math.exp(-dt * 12);
     if (pluck) pluck.t += dt;
@@ -335,6 +348,11 @@ function frame(now) {
       hero: at.status === 'dead' ? null : { x, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.slope, angle: hero.angle, squash: hero.squash },
     });
   }
+  if (mode === 'title' || mode === 'menu') { // the levels sit on the title's meadow too
+    title ??= makeTitle(W, H);
+    const { labelBottom } = drawTitle(g, title, W, H, dpr, dt, mode === 'title'), at = Math.round(labelBottom * title.u);
+    if (at && at !== labelAt) { labelAt = at; document.documentElement.style.setProperty('--label', `${at}px`); }
+  }
   if (raw?.finger) drawLoupe(g, ...raw.finger, W, H, dpr);
   if (party && !drawParty(pg, party, W, H, dpr, dt)) { pg.clearRect(0, 0, confetti.width, confetti.height); party = null; }
   $('paused').hidden = !(mode === 'run' && paused);
@@ -342,4 +360,4 @@ function frame(now) {
 }
 
 addEventListener('resize', resize);
-resize(); setMute(saved.muted); show('menu'); requestAnimationFrame(frame);
+resize(); setMute(saved.muted); show('title'); requestAnimationFrame(frame);

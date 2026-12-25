@@ -468,3 +468,92 @@ function ribbon(g, { t, title, sub }, W, H) {
   for (const side of [-1, 1]) drawButton(g, side * (w / 2 - h * 0.42), -h * 0.06, h * 0.2, t * side * 2); // two buttons sewn on
   g.restore();
 }
+
+// ---- the title: a felt label hung on two threads, a meadow, and the button rolling along a sewn path for ever.
+// Drawn in "units" of min(W, H) / 13 CSS pixels, so it looks the same on a phone and a big screen.
+export function makeTitle(W, H) {
+  const u = Math.min(W, H) / 13, rnd = dice(11), X = W / u, Y = H / u;
+  return {
+    u, X, Y, t: 0, hop: 0,
+    backdrop: makeBackdrop({ theme: 'meadow' }, 2, W, H),
+    tufts: Array.from({ length: Math.ceil(X / 1.6) }, (_, i) => ({ x: i * 1.6 + rnd() * 1.2, kind: rnd() < 0.45 ? 'flower' : 'grass', c: CONFETTI[Math.floor(rnd() * CONFETTI.length)], s: 0.7 + rnd() * 0.5 })),
+    bits: Array.from({ length: 12 }, (_, i) => ({ kind: KINDS[i % 4], color: CONFETTI[i % CONFETTI.length], size: 0.5 + rnd() * 0.4, x: rnd() * X, y: rnd() * Y, a: rnd() * 7, spin: (rnd() - 0.5) * 1.5, sway: rnd() * 7, fall: 0.35 + rnd() * 0.4 })),
+  };
+}
+
+const TITLE_FONT = (px) => `900 ${px}px ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif`;
+export function drawTitle(g, p, W, H, dpr, dt, label = true) {
+  p.t += dt;
+  const { u, X, Y, t } = p;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bw = W * 1.25, bh = H * 1.1, drift = (Math.sin(t * 0.07) + 1) / 2; // the far hills slide slowly
+  g.drawImage(p.backdrop, -(bw - W) * drift, -(bh - H) * 0.5, bw, bh);
+  g.scale(u, u); g.lineCap = 'round'; g.lineJoin = 'round';
+
+  // falling felt bits, far behind
+  g.globalAlpha = 0.75;
+  for (const b of p.bits) {
+    b.y += b.fall * dt; b.a += b.spin * dt;
+    if (b.y > Y + 1) { b.y = -1; b.x = Math.random() * X; }
+    g.save(); g.translate(b.x + Math.sin(t * 0.8 + b.sway) * 0.6, b.y); g.rotate(b.a); confetto(g, b, t * 0.4); g.restore();
+  }
+  g.globalAlpha = 1;
+
+  // the ground: a felt bank with a green trim, and the sewn path along its top
+  const ground = Math.max(Y * 0.78, Y - 3.2), path = (x) => ground + Math.sin(x * 0.33 + 1) * 0.22;
+  const bank = () => { g.beginPath(); g.moveTo(-1, Y + 1); for (let x = -1; x <= X + 1; x += 0.5) g.lineTo(x, path(x) + 0.45); g.lineTo(X + 1, Y + 1); g.closePath(); };
+  shadow(g, u, -0.1, 0.4, 0.35); bank(); g.fillStyle = fabric(THEMES.meadow.body, 'linen'); g.fill(); noShadow(g);
+  g.save(); bank(); g.clip();
+  g.beginPath(); for (let x = -1; x <= X + 1; x += 0.5) g.lineTo(x, path(x) + 0.45); for (let x = X + 1; x >= -1; x -= 0.5) g.lineTo(x, path(x) + 1.1 + Math.sin(x * 2.4) * 0.12);
+  g.fillStyle = fabric(THEMES.meadow.trim, 'felt'); g.fill();
+  g.setLineDash([0.25, 0.2]); line(g, shade(THEMES.meadow.body, 50), 0.07, ...Array.from({ length: Math.ceil(X) + 3 }, (_, i) => [i - 1, path(i - 1) + 1.6])); g.setLineDash([]);
+  g.restore();
+  for (const f of p.tufts) { // grass and felt flowers peeking over the bank
+    const x = f.x, y = path(x) + 0.5, sway = Math.sin(t * 1.4 + x) * 0.08;
+    if (f.kind === 'grass') for (const d of [-0.18, 0, 0.18]) line(g, shade(THEMES.meadow.trim, -30), 0.09, [x + d, y], [x + d * 1.8 + sway, y - 0.55 * f.s]);
+    else {
+      line(g, shade(THEMES.meadow.trim, -40), 0.08, [x, y], [x + sway, y - 0.8 * f.s]);
+      g.fillStyle = f.c; for (let i = 0; i < 5; i++) { const a = i * 1.257 + t * 0.2; g.beginPath(); g.arc(x + sway + Math.cos(a) * 0.17 * f.s, y - 0.8 * f.s + Math.sin(a) * 0.17 * f.s, 0.13 * f.s, 0, 7); g.fill(); }
+      g.fillStyle = GOLD; g.beginPath(); g.arc(x + sway, y - 0.8 * f.s, 0.09 * f.s, 0, 7); g.fill();
+    }
+  }
+  const lap = X + 4, speed = 2.4, bx = ((t * speed) % lap) - 2, r = 0.8; // the button rolls along, hopping now and then
+  const sewn = []; for (let x = -1; x <= Math.min(X + 1, bx + 0.2); x += 0.4) sewn.push([x, path(x)]);
+  if (sewn.length > 1) yarn(g, sewn, 0.26);
+  const phase = (t * speed / 3.1) % 1, air = phase > 0.72 ? Math.sin((phase - 0.72) / 0.28 * Math.PI) : 0, lift = air * 1.9;
+  const squash = phase < 0.08 ? (0.08 - phase) * 2.4 : phase > 0.7 && phase < 0.72 ? 0.15 : air > 0 ? -0.08 : 0;
+  g.save(); g.translate(bx, path(bx) - lift); g.scale(1 + squash, 1 - squash); drawButton(g, 0, -r, r, bx / r); g.restore();
+  if (sewn.length > 1) { // the needle, leading the thread
+    const [nx, ny] = sewn.at(-1);
+    g.save(); g.translate(nx + 0.5, ny - 0.05); g.rotate(-0.25);
+    g.fillStyle = '#d9dde6'; g.beginPath(); g.moveTo(0.9, 0); g.lineTo(-0.5, -0.07); g.lineTo(-0.5, 0.07); g.closePath(); g.fill();
+    g.strokeStyle = '#8c93a3'; g.lineWidth = 0.03; g.beginPath(); g.ellipse(-0.38, 0, 0.09, 0.03, 0, 0, 7); g.stroke();
+    g.restore();
+  }
+
+  if (!label) return { ground, labelBottom: 0 };
+  // the name, on a felt label hung from two threads that sway a little
+  g.font = TITLE_FONT(10);
+  const words = X / Y < 1.1 ? ['Loose', 'Button'] : ['Loose Button'], widest = Math.max(...words.map((w) => g.measureText(w).width));
+  const size = Math.min(3.1, (X * 0.78) / widest * 10, Y * (words.length > 1 ? 0.11 : 0.15)), w = (widest * size) / 10 + size * 1.3, h = size * (words.length * 1.05 + 0.6);
+  const cy = Math.min(Y * 0.3, Y * 0.44 - h / 2 - 0.3) + 0.4, swing = Math.sin(t * 1.1) * 0.025;
+  for (const side of [-1, 1]) { // the threads from the top, pinned on the label
+    const ax = X / 2 + side * w * 0.34, tx = X / 2 + Math.cos(swing) * side * w * 0.34 - Math.sin(swing) * (-h / 2 + 0.35), ty = cy + Math.sin(swing) * side * w * 0.34 + (-h / 2 + 0.35);
+    line(g, '#97234a', 0.12, [ax, -1], [tx, ty]); line(g, YARN, 0.08, [ax, -1], [tx, ty]);
+  }
+  g.save(); g.translate(X / 2, cy); g.rotate(swing);
+  shadow(g, u, 0.25, 0.5, 0.45);
+  g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 0.7); g.fillStyle = fabric('#fff3d6', 'felt'); g.fill(); noShadow(g);
+  g.beginPath(); g.roundRect(-w / 2 + 0.28, -h / 2 + 0.28, w - 0.56, h - 0.56, 0.45);
+  g.setLineDash([0.32, 0.22]); g.lineWidth = 0.09; g.strokeStyle = YARN; g.stroke(); g.setLineDash([]);
+  for (const side of [-1, 1]) { g.fillStyle = INK; g.beginPath(); g.arc(side * w * 0.34, -h / 2 + 0.35, 0.1, 0, 7); g.fill(); }
+  g.font = TITLE_FONT(size); g.textAlign = 'center'; g.textBaseline = 'middle';
+  words.forEach((word, i) => {
+    const y = (i - (words.length - 1) / 2) * size * 1.05 + size * 0.05;
+    g.lineWidth = size * 0.22; g.strokeStyle = '#97234a'; g.strokeText(word, 0, y + size * 0.07);
+    g.fillStyle = YARN; g.fillText(word, 0, y);
+    g.lineWidth = size * 0.035; g.setLineDash([size * 0.09, size * 0.08]); g.strokeStyle = '#ffd2dc'; g.strokeText(word, 0, y); g.setLineDash([]);
+  });
+  g.restore();
+  return { ground, labelBottom: cy + h / 2 };
+}

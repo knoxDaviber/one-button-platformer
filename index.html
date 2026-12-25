@@ -49,12 +49,36 @@
   h2 { font-size: 30px; color: var(--yarn); }
   .card p { margin: 10px 0; }
   #levels h2 { font-size: 17px; margin: 12px 0 7px; }
-  #levels div { display: grid; grid-template-columns: repeat(4, 60px); gap: 9px 12px; justify-content: center; }
+  #levels div { display: flex; flex-wrap: wrap; max-width: 300px; margin: auto; gap: 9px 12px; justify-content: center; }
   #levels small { display: block; font-size: 11px; line-height: 9px; letter-spacing: -1px; }
   #won-stars { font-size: 44px; line-height: 1; color: #e0940f; }
   #levels button { width: 60px; height: 60px; border-radius: 50%; padding: 0; font-size: 22px; line-height: 1; background: #d9c6a3; outline-color: #a88f63; }
   #levels .done { background: var(--gold); outline-color: #a8700f; }
   .row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+  /* the title: the scene is drawn on the canvas, these sit on top of it. --label is where the felt label ends. */
+  #title { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: flex-start; pointer-events: none;
+    padding-top: calc(var(--label, 40vh) + 4px); }
+  [data-mode=title] #title { display: flex; }
+  #title button { pointer-events: auto; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #tagline { font-size: clamp(16px, 2.6vh + 6px, 24px); margin-bottom: clamp(10px, 3vh, 26px); }
+  #start { font-size: clamp(26px, 3vh + 16px, 36px); min-height: clamp(64px, 9vh, 84px); padding: 0 clamp(30px, 5vw, 52px) 0 clamp(24px, 4vw, 42px); border-radius: 999px;
+    display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 0 #a8700f, 0 10px 22px #140e2880; animation: breathe 2.4s ease-in-out infinite; }
+  #start:active { transform: translateY(4px); box-shadow: 0 2px 0 #a8700f, 0 4px 10px #140e2866; animation: none; }
+  #start svg { width: 1.1em; height: 1.1em; }
+  @keyframes breathe { 50% { transform: scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { #start, .nudge { animation: none; } }
+  #resume { margin-top: 12px; font-size: 17px; min-height: 1.3em; }
+  .corner { position: fixed; top: max(8px, var(--t)); right: max(8px, var(--r)); left: max(8px, var(--l)); display: flex; gap: 8px; justify-content: flex-end; }
+  .corner #to-levels { margin-right: auto; }
+  .small { min-height: 44px; font-size: 16px; padding: 0 14px; }
+  #mute2 { width: 44px; padding: 0; }
+  #mute2.off svg path:last-child { display: none; }
+  #mute2 svg { width: 22px; height: 22px; vertical-align: middle; }
+  .fresh :is(#to-levels, #daily) { display: none; } /* a new player sees only Play */
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  .head button { width: 48px; padding: 0; font-size: 24px; }
+  .head h2 { flex: 1; margin-right: 60px; }
   #paused { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; pointer-events: none; font-size: 26px; }
   #mute.off svg path:last-child { display: none; }
   #mute svg, #home svg { width: 24px; height: 24px; vertical-align: middle; }
@@ -62,13 +86,13 @@
   #note { position: fixed; left: 0; right: 0; top: 74px; margin: auto; width: fit-content; max-width: 90vw; padding: 10px 18px; z-index: 4; pointer-events: none;
     background: var(--cream); border-radius: 14px; outline: 2px dashed var(--yarn); outline-offset: -6px; box-shadow: 0 4px 14px #140e2880; text-align: center;
     transition: opacity .3s, transform .3s; }
-  :is([data-mode=menu], [data-mode=won]) #note { display: none; }
+  :is([data-mode=menu], [data-mode=won], [data-mode=title]) #note { display: none; }
   #note.away { opacity: 0; transform: translateY(-12px); }
   .nudge { animation: nudge .9s ease-in-out 4; }
   @keyframes nudge { 50% { transform: scale(1.18); box-shadow: 0 0 0 5px var(--gold), 0 3px 8px #140e2866; } }
   @media (min-width: 720px) and (min-height: 480px) { /* wide screens: a chapter fits on one row */
     #menu { width: min(660px, 92vw); }
-    #levels div { grid-template-columns: repeat(8, 56px); gap: 8px 10px; }
+    #levels div { max-width: 600px; gap: 8px 10px; }
     #levels button { width: 56px; height: 56px; }
   }
   @media (max-height: 479px) { /* phone on its side: buttons go to the edges, the level keeps the height */
@@ -81,7 +105,7 @@
     #bottom > * { width: 118px; }
     #tip { font-size: 14px; }
     .card { padding: 18px 24px; width: min(620px, 92vw); }
-    #levels div { grid-template-columns: repeat(8, 56px); gap: 8px; }
+    #levels div { max-width: 600px; gap: 8px; }
     #levels button { width: 56px; height: 56px; }
     h1 { font-size: 34px; }
   }
@@ -105,12 +129,21 @@
 </div>
 <div id="note" class="away" role="status"></div>
 <div id="paused" class="label" hidden>Paused. Press to roll on</div>
-<main id="menu" class="card">
-  <h1>Loose Button</h1>
-  <p>Sew a path first, then roll. Press to jump, hold to jump higher.</p>
-  <div class="row"><button id="daily"></button><button id="start" class="main">Play</button></div>
-  <div id="levels"></div>
+<main id="title">
+  <div class="corner">
+    <button id="to-levels" class="small">Levels</button>
+    <button id="daily" class="small"></button>
+    <button id="mute2" class="small" aria-label="Mute sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9c1.5 2 1.5 4 0 6"/></svg></button>
+  </div>
+  <h1 class="sr">Loose Button</h1>
+  <p id="tagline" class="label">Sew a path. Roll it home.</p>
+  <button id="start" class="main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Play</button>
+  <p id="resume" class="label"></p>
 </main>
+<section id="menu" class="card">
+  <div class="head"><button id="back" aria-label="Back to the title">&larr;</button><h2>Levels</h2></div>
+  <div id="levels"></div>
+</section>
 <section id="won" class="card">
   <h2 id="won-title"></h2>
   <p id="won-stars"></p>

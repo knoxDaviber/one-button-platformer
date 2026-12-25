@@ -9,6 +9,7 @@
 - **5 The garden** (6): swing + pull: pegs in pull levels, no jumping.
 - **6 The wardrobe** (6): all three; ends at the coat.
 - **Made dailies** (`src/generate.js`): a level per day from the date's seed, built from pieces that each carry a way to sew them (gaps, pins, walls, steps, pegs over pits, high banks to pull up to). Kept only if the bot finishes it with that sewing, it can't be done without thread or pressing, 5 of 6 shaky sewings work and presses aren't too exact; stars go on the winning run. Kinds rotate: jump, swing, pull, mixed. Runs in a worker (`src/daily-worker.js`), about 1 to 2.5 s, kept for the day in the save. Falls back to a flipped known level. Counts only with all three stars; streak saved.
+- **Title screen:** drawn in code (`makeTitle`/`drawTitle` in `src/render.js`): a felt name label hung on two threads, a meadow, the button rolling and hopping along a path a needle sews. One big Play; a tap anywhere or Space also plays. A new player sees only Play and Mute; after the first win the corners get Levels and Daily, and Play becomes Continue with the next unfinished level named under it. Levels are their own screen (`menu` mode), with a back arrow to the title; Home in a level goes there.
 - **Sewing:** a stitch stops at the first cloth in its way; the spool counts the thread a line takes once sewn; drawing uses where the camera is heading.
 - **Music:** a tune per chapter in `src/sound.js`, written as note strings; a fanfare and felt confetti when a chapter ends. Mute covers all.
 - **Tips once ever** (saved in `told`): Sew button after the first death, wall jumps on first wall touch, pulling on first draw, the mixed controls on first chapter 4 level.
@@ -21,6 +22,7 @@
 - `npm test`: every level finishable by the bot with its sample, all stars in one run, impossible without thread or without pressing, 6 of 6 shaky sewings, possible as a flipped daily, presses not too exact. Made dailies are the same twice for a day and differ by day.
 - Headless Firefox at 1280x800: no console errors; sewing through cloth stops at its edge; first-death tip; music and fanfare start; the celebration draws; pulling draws the thread down and flings; the made daily opens; chapters 4 to 6 open.
 
+- Title at 1280x720, 780x360 and 390x780; new and returning player; Levels and back; Continue opens the next level; a tap on the scene plays.
 - Phone sizes 740x320, 640x290 and 390x664 in a desktop browser with made-up touches and a made-up notch.
 
 ## Not checked
