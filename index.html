@@ -57,6 +57,11 @@
   #note.away { opacity: 0; transform: translateY(-12px); }
   .nudge { animation: nudge .9s ease-in-out 4; }
   @keyframes nudge { 50% { transform: scale(1.18); box-shadow: 0 0 0 5px var(--gold), 0 3px 8px #140e2866; } }
+  @media (min-width: 720px) and (min-height: 480px) { /* wide screens: a chapter fits on one row */
+    #menu { width: min(660px, 92vw); }
+    #levels div { grid-template-columns: repeat(8, 56px); gap: 8px 10px; }
+    #levels button { width: 56px; height: 56px; }
+  }
   @media (max-height: 479px) { /* phone on its side: buttons go to the edges, the level keeps the height */
     #top { flex-direction: column; align-items: flex-start; right: auto; }
     #name { position: fixed; left: 64px; bottom: 4px; font-size: 15px; }

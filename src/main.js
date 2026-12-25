@@ -85,6 +85,7 @@ function open(i, daily) {
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
   music(bare.chapter);
+  if (bare.pull && bare.jump && !daily) tell('mix', 'Now a press jumps on cloth, and draws the thread down on thread');
   rethread(); scenery(); show('sew');
 }
 
@@ -98,6 +99,8 @@ function gauge() {
   $('undo').disabled = !lines.length;
   $('tip').textContent = lines.length ? 'Sew more, or press Go'
     : bare.daily ? 'All three stars, hardly any thread to spare'
+    : bare.pull && bare.jump ? 'Press on cloth to jump. On thread, hold and let go to fling'
+    : bare.pull && bare.pegs.length ? 'Hang threads from pegs, sew paths to pull on'
     : bare.pull ? 'Sew a path. On it, hold to draw the thread down, let go to fling'
     : bare.pegs.length ? 'Drag down from a peg to hang a thread' : 'Drag across the level to sew a path';
 }

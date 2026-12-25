@@ -119,7 +119,8 @@ test('a needle stops at the first cloth in its way, even when the finger comes o
 
 test('every tune parses into real notes', async () => {
   const { SONGS } = await import('../src/sound.js');
-  assert.equal(SONGS.length, 3, 'one per chapter');
+  const { CHAPTERS } = await import('../src/levels.js');
+  assert.equal(SONGS.length, CHAPTERS.length, 'one per chapter');
   for (const song of SONGS) for (const part of song.parsed) {
     assert.ok(part.voice, 'known voice');
     assert.ok(part.events.length && part.events.every((e) => Number.isFinite(e.midi) && e.midi > 30 && e.midi < 100 && e.end > e.at));

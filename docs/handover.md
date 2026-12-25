@@ -1,32 +1,32 @@
 # Handover
-**Status (2026-12-25):** 19 levels in three chapters. Branch `sewing-fixes-and-music` (on top of `first-playable`) adds sewing fixes, music, a chapter celebration and first-time tips; not pushed. All 32 tests pass. The user has started playing.
+**Status (2026-12-25):** 42 levels in six chapters on branch `sewing-fixes-and-music` (on top of `first-playable`), not pushed. All 57 tests pass. The user has started playing; chapters 3 to 6 are new and unplayed by a person.
 
 ## Built
 - Sew first (limited thread, ends snap to pegs and cloth, undo), then the button rolls by itself with one button. Three star sequins per level.
-- **1 The sewing table** (8 levels): a press jumps.
-- **2 The barn** (8 levels): thread drawn down from a peg hangs; the button grabs it and swings, a press snips it. Ends at a scarecrow wearing the coat from chapter 1.
-- **3 The music room** (3 trial levels): a press pulls the thread instead of jumping. Longer thread throws higher and sounds lower, the middle pulls hardest.
-- **Daily:** one level a day, flipped left to right, about 6% spare thread, counts only with all three stars; streak saved in the browser.
-- **Sewing:** a stitch stops at the first cloth in its way (`clearPath`). The spool counts each line as it will be sewn, snapping included, so the game and the level test agree on thread. While sewing, pointer positions use where the camera is heading, not where it is mid-zoom.
-- **Music:** a tune per chapter in `src/sound.js` (music box waltz, barn hoedown, slow harp), written as note strings; mute covers it. Silent on the menu.
-- **Chapter done:** the last level of a chapter plays a fanfare and drops a ribbon with felt confetti (`makeParty`/`drawParty` in `src/render.js`).
-- **Tips once ever** (saved in `told`): after the first death, the Sew button and how to change the thread; on the first wall touch in the air, that a press jumps off walls.
-- Space and Up arrow are separate keys now; a daily counts for the day it was opened on.
-- `src/physics.js` rules, `src/thread.js` sewing, `src/daily.js` daily, `src/render.js` drawing, `src/main.js` screens and input, `src/config.js` all feel numbers.
+- **1 The sewing table** (8): a press jumps. **2 The barn** (8): thread drawn down from a peg hangs; grab, swing, a press snips.
+- **3 The music room** (8): on thread, holding draws it down like a bowstring and letting go flings you at a right angle to it. A longer thread, drawn near its middle and held longer, throws harder. A tap still hops a little. On cloth a press does nothing.
+- **4 The attic** (6): jump + pull (`jump: true`): a press jumps on cloth, draws the thread on thread; wall jumps work.
+- **5 The garden** (6): swing + pull: pegs in pull levels, no jumping.
+- **6 The wardrobe** (6): all three; ends at the coat.
+- **Made dailies** (`src/generate.js`): a level per day from the date's seed, built from pieces that each carry a way to sew them (gaps, pins, walls, steps, pegs over pits, high banks to pull up to). Kept only if the bot finishes it with that sewing, it can't be done without thread or pressing, 5 of 6 shaky sewings work and presses aren't too exact; stars go on the winning run. Kinds rotate: jump, swing, pull, mixed. Runs in a worker (`src/daily-worker.js`), about 1 to 2.5 s, kept for the day in the save. Falls back to a flipped known level. Counts only with all three stars; streak saved.
+- **Sewing:** a stitch stops at the first cloth in its way; the spool counts the thread a line takes once sewn; drawing uses where the camera is heading.
+- **Music:** a tune per chapter in `src/sound.js`, written as note strings; a fanfare and felt confetti when a chapter ends. Mute covers all.
+- **Tips once ever** (saved in `told`): Sew button after the first death, wall jumps on first wall touch, pulling on first draw, the mixed controls on first chapter 4 level.
+- `src/physics.js` rules, `src/thread.js` sewing, `src/solver.js` the bot (game and tests), `src/render.js` drawing, `src/main.js` screens and input, `src/config.js` all feel numbers.
+- `test/check-level.js 19 20` checks single levels the way `npm test` does.
 
 ## Checked
-- Tests, per level: finishable, all stars in one run, impossible without thread or without pressing, works with six shaky sewings, possible as a daily. Tightest press window: about 133 ms.
-- In a desktop browser at 1280x800 the bot won seven levels with three stars through the real page, the daily included. Phone sizes were looked at before the levels of chapters 2 and 3 became wide.
-
-- Headless Firefox at 1280x800: page loads with no console errors, a drag through cloth stops at its edge, the first-death tip shows, music and fanfare start without errors, the celebration draws.
+- `npm test`: every level finishable by the bot with its sample, all stars in one run, impossible without thread or without pressing, 6 of 6 shaky sewings, possible as a flipped daily, presses not too exact. Made dailies are the same twice for a day and differ by day.
+- Headless Firefox at 1280x800: no console errors; sewing through cloth stops at its edge; first-death tip; music and fanfare start; the celebration draws; pulling draws the thread down and flings; the made daily opens; chapters 4 to 6 open.
 
 ## Not checked
-- A real phone or tablet, Safari, how the music and fanfare actually sound, whether it is fun. The wall-jump tip and a real chapter win were not triggered in the browser.
+- A real phone or tablet, Safari, how the music sounds, whether it is fun, whether the new chapters are too hard or too easy.
+- Chapters 4 to 6 use the default hills backdrop with new colours; no scenery of their own yet.
+- Made dailies use `Math.sin`/`cos` (swings): browsers could, rarely, disagree on a level's fairness and so pick different seeds for the same day.
 - Sewing needs a pointer; there is no keyboard way to draw.
 
 ## Next
-See `docs/queue.md`. First: the user plays all three chapters and says what feels off.
+See `docs/queue.md`. First: the user plays, especially pulling and chapters 4 to 6.
 
 ## Open decisions
-- Procedurally made dailies (see queue Q8): the user asked whether it is possible.
-- Known, not fixed: pull strength measures a whole drawn line even where a too-steep part splits it in two. Six levels break the 26-30 by 15-18 size rule (First stitch, Short thread, Needlework too short; Up the seam, Home, Scarecrow too tall).
+- Six older levels break the 26-30 by 15-18 size rule (First stitch, Short thread, Needlework too short; Up the seam, Home, Scarecrow too tall).

@@ -79,10 +79,30 @@ const TUNES = [
       { root: 41, voice: 'bass', notes: '0 - - - - - - - | -3 - - - - - - - | -7 - - - - - - - | -5 - - - - - - -' },
     ],
   },
+  { // the attic: a dusty lullaby in D minor
+    bpm: 88, parts: [
+      { root: 62, voice: 'harp', notes: '0 - 3 - 7 - | 5 - 3 - 2 - | 0 - 3 - 7 - | 10 - - - . . | 8 - 7 - 5 - | 3 - 5 - 7 - | 5 - 3 - 2 - | 0 - - - . .' },
+      { root: 38, voice: 'bass', notes: '0 . 7 . 12 . | -2 . 5 . 10 . | 0 . 7 . 12 . | -4 . 3 . 8 . | -2 . 5 . 10 . | -4 . 3 . 8 . | -5 . 2 . 7 . | 0 . 7 . 12 .' },
+    ],
+  },
+  { // the garden: a sunny stroll in A, with a bird
+    bpm: 112, parts: [
+      { root: 69, voice: 'flute', notes: '0 - 4 - 7 - 9 7 | 4 - 2 - 0 - . . | 2 - 4 - 5 - 4 2 | 4 - - - . . . . | 0 - 4 - 7 - 12 - | 11 - 9 - 7 - 4 - | 5 - 4 - 2 - -1 - | 0 - - - . . . .' },
+      { root: 45, voice: 'bass', notes: '0 . 7 . 4 . 7 . | 0 . 7 . 4 . 7 . | 5 . 9 . 12 . 9 . | 7 . 11 . 14 . 11 . | 0 . 7 . 4 . 7 . | 5 . 9 . 12 . 9 . | 2 . 5 . 9 . 5 . | 0 . 7 . 12 . 7 .' },
+      { root: 88, voice: 'chirp', notes: '. . . . . . 0 4 . . . . . . . . | . . . . . . . . . . 7 4 0 . . .' },
+    ],
+  },
+  { // the wardrobe: a little march home in C
+    bpm: 124, parts: [
+      { root: 72, voice: 'box', notes: '0 - 4 - 7 - 12 - | 11 - 7 - 9 - - - | 5 - 9 - 12 - 9 - | 7 - - - . . . . | 0 - 4 - 7 - 12 - | 14 - 12 - 11 - 9 - | 7 - 5 - 4 - 2 - | 0 - - - . . . .' },
+      { root: 48, voice: 'pluck', notes: '0 . 7 . 0 . 7 . | 7 . 2 . 7 . 2 . | 5 . 0 . 5 . 0 . | 7 . 2 . 7 . 2 . | 0 . 7 . 0 . 7 . | 2 . 9 . 7 . 2 . | 5 . 0 . 7 . 2 . | 0 . 7 . 0 . . .' },
+      { root: 84, voice: 'tick', notes: '0 . 0 . 0 . 0 .' },
+    ],
+  },
 ];
 
 // Each voice: wave, volume, the longest a note rings in seconds, and an overtone (times the pitch) or 0.
-const VOICES = { box: ['sine', 0.05, 0.9, 3], bass: ['sine', 0.07, 0.5, 0], pluck: ['triangle', 0.05, 0.28, 2], tick: ['square', 0.006, 0.03, 0], harp: ['triangle', 0.035, 1.3, 2] };
+const VOICES = { box: ['sine', 0.05, 0.9, 3], bass: ['sine', 0.07, 0.5, 0], pluck: ['triangle', 0.05, 0.28, 2], flute: ['triangle', 0.04, 0.5, 0], chirp: ['sine', 0.014, 0.07, 0], tick: ['square', 0.006, 0.03, 0], harp: ['triangle', 0.035, 1.3, 2] };
 
 export function parts(tune) {
   return tune.parts.map(({ root, voice, notes }) => {

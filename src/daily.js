@@ -18,5 +18,6 @@ export function dailyLevel(i) {
   };
 }
 
-// Steps of 7 visit every level once before one comes back, as long as their number isn't a multiple of 7.
-export const dailyIndex = (day) => (day * 7) % LEVELS.length;
+// Steps of 7 (or 11, 13 if the number of levels is a multiple of 7) visit every level once before one comes back.
+const STEP = [7, 11, 13].find((k) => LEVELS.length % k);
+export const dailyIndex = (day) => (day * STEP) % LEVELS.length;
