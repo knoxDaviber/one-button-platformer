@@ -9,7 +9,7 @@ export function wake() {
     band = ctx.createGain(); band.connect(bus);
     mute(sound.muted);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {}); // iPhones also say 'interrupted', after a call
 }
 
 export function mute(on) {

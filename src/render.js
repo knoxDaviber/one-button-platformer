@@ -325,6 +325,20 @@ function sequin(g, x, y, now) {
   g.restore();
 }
 
+// A finger hides the spot it sews: show that spot larger, above the finger, or beside it near the top edge.
+export function drawLoupe(g, x, y, W, H, dpr) {
+  const R = 50, zoom = 1.8, half = R / zoom, top = y - 100 < R + 6;
+  const cx = top ? x + (x < W / 2 ? 110 : -110) : Math.max(R + 6, Math.min(W - R - 6, x)), cy = top ? R + 6 : y - 100;
+  g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = INK; g.fill();
+  g.save(); g.clip();
+  g.drawImage(g.canvas, (x - half) * dpr, (y - half) * dpr, 2 * half * dpr, 2 * half * dpr, cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
+  g.lineWidth = 4; g.strokeStyle = '#fff3d6'; g.stroke();
+  g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.lineWidth = 2; g.stroke(); // the needle's tip
+  g.restore();
+}
+
 // ---- one frame
 export function draw(g, view) {
   const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, bend, now } = view, t = THEMES[L.theme];

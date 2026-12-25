@@ -34,6 +34,8 @@ export const FEEL = {
 export const THREAD = {
   maxSlope: 2,         // steeper thread (about 63 degrees) is too loose to roll on
   snap: 1,             // a thread end this close to a peg or a cloth top gets sewn to it
+  touch: 26,           // for a finger, snap reaches at least this many screen pixels...
+  touchMax: 1.5,       // ...but never more than this many tiles
   stitch: 0.4,         // distance between the points of a sewn line
 };
 

@@ -25,14 +25,15 @@ export function clearPath(L, from, to) {
 
 // raw: points in tiles. Gives back an evenly spaced, smoothed line with its ends sewn to nearby pegs or cloth.
 // With one end on a peg and the other in the air, or too steep to roll on, it hangs: two points, straight down.
-export function sew(L, raw) {
+// snap: how near an end must be, in tiles. A finger gets more than a mouse.
+export function sew(L, raw, snap = T.snap) {
   const n = Math.max(2, Math.ceil(lengthOf(raw) / T.stitch));
   let pts = Array.from({ length: n + 1 }, (_, i) => along(raw, (i / n) * lengthOf(raw)));
   for (let pass = 0; pass < 2; pass++)
     pts = pts.map((p, i) => (i && i < n ? [0, 1].map((k) => (pts[i - 1][k] + 2 * p[k] + pts[i + 1][k]) / 4) : p));
   const ends = [0, n].map((i) => {
-    const peg = L.pegs.find((p) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) < T.snap);
-    return { i, peg, to: peg || nearestTop(L, pts[i]) };
+    const peg = L.pegs.find((p) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]) < snap);
+    return { i, peg, to: peg || nearestTop(L, pts[i], snap) };
   });
   const pegged = ends.findIndex((e) => e.peg), free = 1 - pegged;
   if (pegged >= 0 && !ends[free].peg && (!ends[free].to || tooSteep(pts[0], pts[n]))) {
@@ -62,10 +63,10 @@ function along(pts, d) {
   return [...pts.at(-1)];
 }
 
-function nearestTop(L, [x, y]) {
-  let best = null, dist = T.snap;
-  for (let cy = Math.max(0, Math.floor(y - T.snap)); cy <= Math.min(L.h - 1, Math.floor(y + T.snap)); cy++)
-    for (let cx = Math.max(0, Math.floor(x - T.snap)); cx <= Math.min(L.w - 1, Math.floor(x + T.snap)); cx++) {
+function nearestTop(L, [x, y], snap) {
+  let best = null, dist = snap;
+  for (let cy = Math.max(0, Math.floor(y - snap)); cy <= Math.min(L.h - 1, Math.floor(y + snap)); cy++)
+    for (let cx = Math.max(0, Math.floor(x - snap)); cx <= Math.min(L.w - 1, Math.floor(x + snap)); cx++) {
       if (cellAt(L, cx, cy) === '.' || cellAt(L, cx, cy - 1) !== '.') continue;
       const px = Math.max(cx, Math.min(cx + 1, x)), d = Math.hypot(px - x, cy - y);
       if (d < dist) { dist = d; best = [px, cy]; }

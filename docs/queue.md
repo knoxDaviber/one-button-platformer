@@ -15,4 +15,4 @@ The lead session merges one branch at a time, runs `npm test` after each merge, 
 - [x] **Q6 Chapters 4 to 6**: jump + pull, swing + pull, all three (6 levels each).
 - [ ] **Q9 Scenery for chapters 4 to 6** (`src/render.js`): attic beams, garden flowers, wardrobe hangers instead of hills.
 - [x] **Q8 Made dailies** (`src/daily.js`, a new `src/generate.js`): build a level from a seed of the day out of hand-made pieces, keep it only if the bot finishes it with all stars.
-- [ ] **Q7 Phone** (after it is online): try it on a real phone in landscape, fix what is wrong.
+- [ ] **Q7 Phone** (online now; layout, magnifier and full screen done): try it on a real phone in landscape, fix what is wrong.

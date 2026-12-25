@@ -1,0 +1,11 @@
+{
+  "name": "Loose Button",
+  "short_name": "Loose Button",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#2c6b4c",
+  "theme_color": "#2c6b4c",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}

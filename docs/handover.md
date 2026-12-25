@@ -1,5 +1,5 @@
 # Handover
-**Status (2026-12-25):** 42 levels in six chapters on branch `sewing-fixes-and-music` (on top of `first-playable`), not pushed. All 57 tests pass. The user has started playing; chapters 3 to 6 are new and unplayed by a person.
+**Status (2026-12-25):** 42 levels in six chapters, all on `main`, online at https://knoxdaviber.github.io/one-button-platformer/ (GitHub Pages serves `main`: a push is a release). All 57 tests pass. The user has started playing; chapters 3 to 6 are new and unplayed by a person.
 
 ## Built
 - Sew first (limited thread, ends snap to pegs and cloth, undo), then the button rolls by itself with one button. Three star sequins per level.
@@ -15,12 +15,16 @@
 - `src/physics.js` rules, `src/thread.js` sewing, `src/solver.js` the bot (game and tests), `src/render.js` drawing, `src/main.js` screens and input, `src/config.js` all feel numbers.
 - `test/check-level.js 19 20` checks single levels the way `npm test` does.
 
+- **Phones:** a magnifier shows the spot under the finger; a finger's thread snaps from further away (`THREAD.touch`); the first level opened fills the screen and turns it sideways (an iPhone gets a tip instead, and `manifest.webmanifest` for the home screen); Back goes to the levels; the notch counts in `room()`; Home and Mute hide while rolling on a phone on its side; canvas at most 2x sharp.
+
 ## Checked
 - `npm test`: every level finishable by the bot with its sample, all stars in one run, impossible without thread or without pressing, 6 of 6 shaky sewings, possible as a flipped daily, presses not too exact. Made dailies are the same twice for a day and differ by day.
 - Headless Firefox at 1280x800: no console errors; sewing through cloth stops at its edge; first-death tip; music and fanfare start; the celebration draws; pulling draws the thread down and flings; the made daily opens; chapters 4 to 6 open.
 
+- Phone sizes 740x320, 640x290 and 390x664 in a desktop browser with made-up touches and a made-up notch.
+
 ## Not checked
-- A real phone or tablet, Safari, how the music sounds, whether it is fun, whether the new chapters are too hard or too easy.
+- A real phone or tablet (full screen, turning, sound after a call, frame rate), Safari, how the music sounds, whether it is fun, whether the new chapters are too hard or too easy.
 - Chapters 4 to 6 use the default hills backdrop with new colours; no scenery of their own yet.
 - Made dailies use `Math.sin`/`cos` (swings): browsers could, rarely, disagree on a level's fairness and so pick different seeds for the same day.
 - Sewing needs a pointer; there is no keyboard way to draw.

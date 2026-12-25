@@ -1,11 +1,11 @@
 // Ties it together: sew first, then roll. Holds the screens, the input, the camera and the clock.
-import { HZ, RESPAWN } from './config.js';
+import { HZ, RESPAWN, THREAD } from './config.js';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { dailyLevel, dailyIndex, today } from './daily.js';
 import { parse, withThread, newState, step, EV, pullDepth } from './physics.js';
 import { FEEL } from './config.js';
 import { sew, lengthOf, inCloth, clearPath } from './thread.js';
-import { makeBackdrop, makeStage, draw, THEMES, makeParty, drawParty } from './render.js';
+import { makeBackdrop, makeStage, draw, drawLoupe, THEMES, makeParty, drawParty } from './render.js';
 import { sound, play, wake, mute, music } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,13 +17,13 @@ function save() { try { localStorage.setItem(STORE, JSON.stringify(saved)); } ca
 
 let mode = 'menu';           // menu, sew, run, won
 let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
-let lines = [], raw = null, rawCost = 0, tries = 0, marks = [];
+let lines = [], raw = null, rawCost = 0, reach = THREAD.snap, tries = 0, marks = [];
 let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
 let party = null, W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
 
 const used = () => lines.reduce((sum, l) => sum + lengthOf(l), 0);
 const left = () => bare.thread - used() - (raw ? rawCost : 0);
-const cost = (pts) => (pts.length > 1 ? lengthOf(sew(bare, pts)) : 0); // the thread a drawn line takes once sewn
+const cost = (pts) => (pts.length > 1 ? lengthOf(sew(bare, pts, reach)) : 0); // the thread a drawn line takes once sewn
 const seconds = (t) => (t / HZ).toFixed(1);
 
 // ---- screens
@@ -31,6 +31,7 @@ function show(next) {
   mode = next;
   document.body.dataset.mode = mode;
   raw = null; held.clear();
+  if (mode !== 'menu' && !history.state) history.pushState(1, ''); // so a phone's Back goes to the levels, not off the page
   if (mode === 'menu') {
     music(null);
     $('levels').replaceChildren(...CHAPTERS.flatMap((title, c) => {
@@ -42,7 +43,7 @@ function show(next) {
         b.className = best ? 'done' : ''; b.textContent = number(i);
         if (best) b.append(Object.assign(document.createElement('small'), { textContent: starRow(best.stars) }));
         b.setAttribute('aria-label', `${title}, level ${number(i)}, ${level.name}${best ? `, ${best.stars || 0} of 3 stars` : ''}`);
-        b.onclick = () => open(i);
+        b.onclick = () => { wake(); open(i); };
         row.append(b);
       });
       return [head, row];
@@ -79,7 +80,18 @@ const number = (i) => i + 1 - LEVELS.findIndex((l) => l.chapter === LEVELS[i].ch
 const count = (bits) => (bits & 1) + (bits >> 1 & 1) + (bits >> 2 & 1);
 const starRow = (n = 0) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
+// Phones: fill the screen and turn it sideways, once per visit. An iPhone can't, so there a tip asks.
+const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+let filled = false;
+async function fillScreen() {
+  if (!phone || filled) return;
+  filled = true;
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); }
+  catch { if (innerHeight > innerWidth) tell('turn', 'Turn your phone sideways for a bigger level'); }
+}
+
 function open(i, daily) {
+  fillScreen();
   index = i; bare = parse(daily ? { ...daily, daily: true, chalk: false, hints: undefined, day: today() } : LEVELS[i]); // a daily counts for the day it was opened
   lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null;
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
@@ -137,10 +149,13 @@ canvas.addEventListener('pointerdown', (e) => {
   wake();
   if (raw || !cam) return;
   canvas.setPointerCapture(e.pointerId);
-  raw = []; raw.id = e.pointerId; rawCost = 0; stitch(e);
+  const touch = e.pointerType === 'touch';
+  reach = touch ? Math.max(THREAD.snap, Math.min(THREAD.touchMax, THREAD.touch / view().scale)) : THREAD.snap;
+  raw = []; raw.id = e.pointerId; raw.finger = touch && [e.clientX, e.clientY]; rawCost = 0; stitch(e);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (raw?.id !== e.pointerId) return;
+  if (raw.finger) raw.finger = [e.clientX, e.clientY];
   const between = e.getCoalescedEvents?.() ?? []; // may be empty
   for (const m of between.length ? between : [e]) stitch(m);
 });
@@ -164,8 +179,9 @@ function stitch(e) {
 }
 function release(e) {
   held.delete(e.pointerId);
+  wake(); // some phones only allow sound on the way up
   if (raw?.id !== e.pointerId) return;
-  if (lengthOf(raw) > 0.8) lines.push(sew(bare, raw));
+  if (lengthOf(raw) > 0.8) lines.push(sew(bare, raw, reach));
   raw = null; rawCost = 0; rethread();
 }
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release);
@@ -183,6 +199,7 @@ window.addEventListener('keyup', (e) => held.delete(e.code));
 const pause = () => { held.clear(); if (mode === 'run') paused = true; };
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('popstate', () => { if (mode !== 'menu') show('menu'); });
 for (const type of ['contextmenu', 'touchstart']) canvas.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
 function undo() { if (lines.pop()) { play.snip(); rethread(); } }
@@ -217,13 +234,20 @@ function playDaily() {
 
 // ---- size and camera
 function resize() {
-  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 3);
+  if (innerWidth > innerHeight !== W > H) pause(); // the phone was turned
+  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+  const css = getComputedStyle(document.documentElement);
+  for (const side in inset) inset[side] = parseFloat(css.getPropertyValue(`--${side}`)) || 0;
   for (const c of [canvas, confetti]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
   cam = null;
   if (bare) scenery();
 }
+const inset = { t: 0, r: 0, b: 0, l: 0 }; // notch and home bar
 function room() { // the part of the screen the buttons leave free
-  return H < 480 ? { x: 64, y: 6, w: W - 64 - 132, h: H - 12 } : { x: 6, y: 62, w: W - 12, h: H - 62 - 104 };
+  const { t, r, b, l } = inset;
+  if (H < 480) { const x = Math.max(8, l) + 56; return { x, y: 6, w: W - x - Math.max(8, r) - 124, h: H - 12 }; }
+  const y = Math.max(7, t) + 55;
+  return { x: 6, y, w: W - 12, h: H - y - Math.max(12, b) - 92 };
 }
 const fit = () => { const r = room(); return Math.min(r.w / bare.w, r.h / bare.h); };
 const runScale = () => (fit() >= 20 ? fit() : Math.max(fit(), Math.min(40, W / 14, H / 10))); // zoom in only on small tiles
@@ -236,7 +260,8 @@ function view() { // where the camera wants to be
   let x = bare.w / 2, y = bare.h / 2;
   if (!whole && s) {
     const wide = W / scale, tall = H / scale;
-    if (wide < bare.w) x = Math.max(wide / 2, Math.min(bare.w - wide / 2, s.x + s.dir * wide * 0.2));
+    const under = H < 480 ? r.x / scale : 0; // room at the start for the buttons on the left edge
+    if (wide < bare.w) x = Math.max(wide / 2 - under, Math.min(bare.w - wide / 2 + inset.r / scale, s.x + s.dir * wide * 0.2));
     if (tall < bare.h + 3) y = Math.max(tall / 2 - 1.5, Math.min(bare.h + 1.5 - tall / 2, s.y - 1));
   }
   const to = { x, y, scale, sx: r.x + r.w / 2, sy: r.y + r.h / 2 };
@@ -310,6 +335,7 @@ function frame(now) {
       hero: at.status === 'dead' ? null : { x, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.slope, angle: hero.angle, squash: hero.squash },
     });
   }
+  if (raw?.finger) drawLoupe(g, ...raw.finger, W, H, dpr);
   if (party && !drawParty(pg, party, W, H, dpr, dt)) { pg.clearRect(0, 0, confetti.width, confetti.height); party = null; }
   $('paused').hidden = !(mode === 'run' && paused);
   requestAnimationFrame(frame);
