@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HZ, SIZE } from '../src/config.js';
-import { parse, newState, step, withThread } from '../src/physics.js';
+import { parse, newState, step, withThread, EV } from '../src/physics.js';
 import { sew } from '../src/thread.js';
 import { LEVELS } from '../src/levels.js';
 import { today, dailyIndex } from '../src/daily.js';
@@ -134,4 +134,32 @@ test('a made daily is the same for everyone on a day, fair, and different the ne
   assert.deepEqual(a.map, b.map);
   assert.notDeepEqual(a.map, c.map);
   assert.equal(a.map.join('').split('*').length - 1, 3, 'three stars');
+});
+
+test('a pocket sends the button out of its twin, still rolling the same way', () => {
+  const L = field('..............G.', '..........1.....', '.........###....', '.S...1..........', '################');
+  const s = run(L, () => false, (s) => s.ev & EV.POCKET);
+  assert.ok(s.ev & EV.POCKET, 'went in');
+  assert.ok(Math.abs(s.x - 10.5) < 0.01 && Math.abs(s.y - 1.5) < 0.01, 'came out of the other pocket');
+  assert.equal(s.dir, 1);
+  const later = run(L, () => false, (t) => t.t > s.t + 0.2 * HZ);
+  assert.ok(later.ground && later.y < 2, 'landed on the ledge, not sent back');
+});
+
+test('zipped cloth is a wall until the zipper pull is touched', () => {
+  const closed = run(field('.......z....', '.......z....', '.S.....z..G.', '############'), () => false, (s) => s.ev & EV.TURN);
+  assert.ok(closed.ev & EV.TURN, 'turned back at the zipper');
+  const open = run(field('.......z....', '.......z....', '.S..p..z..G.', '############'), () => false, () => false);
+  assert.equal(open.status, 'won');
+  assert.equal(open.zip, 1);
+});
+
+test('a spool stops the run once, and the run goes on from there', () => {
+  const L = parse({ name: 'test', spools: [5], map: ['............', '............', '.S...@....G.', '############'] });
+  const s = run(L, () => false, () => false);
+  assert.equal(s.status, 'spool');
+  assert.ok(s.ev & EV.SPOOL);
+  s.status = 'run';
+  while (s.status === 'run' && s.t < 5 * HZ) step(L, s, false);
+  assert.equal(s.status, 'won', 'not stopped by the same spool again');
 });

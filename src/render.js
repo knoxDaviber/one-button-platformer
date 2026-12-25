@@ -12,6 +12,8 @@ export const THEMES = {
   attic: { sky: '#7d6892', far: '#5f4c78', near: '#b98d5f', body: '#4f6d8f', trim: '#f0c86a', hem: '#2e2442', weave: 'corduroy' },
   garden: { sky: '#f3a983', far: '#d77a6e', near: '#6f9a5c', body: '#7a5640', trim: '#b5dc72', hem: '#3b2a22' },
   wardrobe: { sky: '#2b3d63', far: '#3e5788', near: '#7288bb', body: '#c9a37b', trim: '#ef8fa8', hem: '#1a2440', weave: 'denim' },
+  pocket: { sky: '#3d5a80', far: '#5a7ba6', near: '#9fb4d0', body: '#2f4a73', trim: '#e9c46a', hem: '#1d2f4d', weave: 'denim' },
+  quilt: { sky: '#f2d7c9', far: '#e6b8a2', near: '#c98b8b', body: '#6f8f72', trim: '#f4e1a1', hem: '#4a3b3b' },
   music: { sky: '#6b2f5c', far: '#93406f', near: '#4a2147', body: '#2f7376', trim: '#e9bd55', hem: '#2a1330', weave: 'corduroy', scene: 'stage' },
 };
 const YARN = '#e2476c', GOLD = '#f6bd3a', INK = '#2b2540', DANGER = '#d8382f';
@@ -166,7 +168,7 @@ const shadeHex = (hex, by) => '#' + rgb(hex).map((v) => Math.max(0, Math.min(255
 
 // ---- the level itself, drawn once; `u` is pixels per tile, with one tile of margin all round
 export function makeStage(L, u) {
-  const t = THEMES[L.theme], c = canvas((L.w + 2) * u, (L.h + 2) * u), g = c.getContext('2d'), solid = (x, y) => x >= 0 && x < L.w && cellAt(L, x, y) !== '.';
+  const t = THEMES[L.theme], c = canvas((L.w + 2) * u, (L.h + 2) * u), g = c.getContext('2d'), solid = (x, y) => x >= 0 && x < L.w && !'.z'.includes(cellAt(L, x, y)); // zips open, so draw() does them
   g.scale(u, u); g.translate(1, 1); g.lineCap = 'round'; g.lineJoin = 'round';
 
   (L.hints || []).forEach(([x, y, word]) => {
@@ -216,8 +218,71 @@ export function makeStage(L, u) {
     g.beginPath(); g.roundRect(a - 0.05, y - 0.06, b - a + 0.1, 0.62, 0.18); g.fill(); noShadow(g);
     for (let x = a + 0.12; x < b; x += 0.25) line(g, '#ffd3dc', 0.09, [x, y + 0.06], [x, y + 0.44]);
   });
+  L.pockets.forEach((p) => drawPocket(g, u, p));
   if (!L.home) drawButtonhole(g, u, L.goal);
   return c;
+}
+
+// A felt pocket sewn on: each pair has its own colour. The button goes in at the top.
+const POCKETS = { 1: '#e07b3c', 2: '#5aa55a', 3: '#9b6fc4', 4: '#d94f7a' };
+function drawPocket(g, u, { x, y, id }) {
+  const c = POCKETS[id], w = 0.5, top = -0.42, bottom = 0.48;
+  g.save(); g.translate(x, y);
+  const shape = () => { g.beginPath(); g.moveTo(-w, top); g.lineTo(w, top); g.lineTo(w, bottom - 0.2); g.quadraticCurveTo(w, bottom, w - 0.2, bottom); g.lineTo(-w + 0.2, bottom); g.quadraticCurveTo(-w, bottom, -w, bottom - 0.2); g.closePath(); };
+  shadow(g, u, 0.06, 0.15, 0.45); shape(); g.fillStyle = fabric(c, 'denim'); g.fill(); noShadow(g);
+  g.fillStyle = shade(c, -70); g.beginPath(); g.ellipse(0, top + 0.02, w * 0.9, 0.12, 0, 0, Math.PI); g.fill(); // the opening
+  g.setLineDash([0.1, 0.08]); g.strokeStyle = shade(c, 70); g.lineWidth = 0.045;
+  g.beginPath(); g.moveTo(-w + 0.09, top + 0.16); g.lineTo(-w + 0.09, bottom - 0.2); g.quadraticCurveTo(-w + 0.09, bottom - 0.09, -w + 0.2, bottom - 0.09); g.lineTo(w - 0.2, bottom - 0.09); g.quadraticCurveTo(w - 0.09, bottom - 0.09, w - 0.09, bottom - 0.2); g.lineTo(w - 0.09, top + 0.16); g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = shade(c, 90); for (let i = 0; i < Number(id); i++) { g.beginPath(); g.arc((i - (Number(id) - 1) / 2) * 0.18, 0.15, 0.055, 0, 7); g.fill(); } // dots say which pair
+  g.restore();
+}
+
+// Zipped cloth: a panel with a zipper down its middle, which opens out once the pull is touched. k: seconds since, or -1.
+function drawZips(g, L, k, t) {
+  const open = k < 0 ? 0 : Math.min(1, k / 0.35);
+  if (open >= 1) return;
+  const z = (x, y) => cellAt(L, x, y) === 'z', panel = shadeHex(t.body, 28);
+  g.globalAlpha = 1 - open;
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    if (!z(x, y)) continue;
+    const up = z(x, y - 1) || z(x, y + 1), spread = open * 0.5;
+    g.fillStyle = fabric(panel, 'denim');
+    if (up) { g.fillRect(x - spread, y, 0.5, 1.02); g.fillRect(x + 0.5 + spread, y, 0.5, 1.02); }
+    else { g.fillRect(x, y - spread, 1.02, 0.5); g.fillRect(x, y + 0.5 + spread, 1.02, 0.5); }
+    for (let i = 0; i < 4; i++) { // the teeth
+      g.fillStyle = i % 2 ? '#c6ccd8' : '#e8ebf1';
+      if (up) g.fillRect(x + 0.5 + (i % 2 ? spread : -spread) - (i % 2 ? 0 : 0.14), y + i * 0.25 + 0.04, 0.14, 0.17);
+      else g.fillRect(x + i * 0.25 + 0.04, y + 0.5 + (i % 2 ? spread : -spread) - (i % 2 ? 0 : 0.14), 0.17, 0.14);
+    }
+  }
+  g.globalAlpha = 1;
+}
+
+function drawPull(g, [x, y], now) { // the zipper pull, swinging a little
+  g.save(); g.translate(x, y - 0.5); g.rotate(Math.sin(now * 2.5) * 0.25); g.scale(1.4, 1.4);
+  line(g, '#8c93a3', 0.06, [0, 0], [0, 0.18]);
+  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.2, 0.14, 0.4, 0.66, 0.16); g.fill();
+  g.fillStyle = '#d9dde6'; g.beginPath(); g.roundRect(-0.16, 0.18, 0.32, 0.58, 0.13); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-0.1, 0.22, 0.06, 0.4, 0.03); g.fill();
+  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.06, 0.6, 0.12, 0.1, 0.05); g.fill();
+  g.restore();
+}
+
+function drawSpool(g, [x, y], used, now) { // a wooden spool; reached, its thread is yours
+  const bob = used ? 0 : Math.sin(now * 2) * 0.05;
+  g.save(); g.translate(x, y + 0.1 + bob);
+  const wood = '#d9a86c', end = (yy) => { g.fillStyle = INK; g.beginPath(); g.ellipse(0, yy, 0.46, 0.15, 0, 0, 7); g.fill(); g.fillStyle = wood; g.beginPath(); g.ellipse(0, yy, 0.42, 0.12, 0, 0, 7); g.fill(); };
+  end(0.36);
+  g.fillStyle = shade(wood, -30); g.fillRect(-0.16, -0.36, 0.32, 0.72);
+  if (!used) {
+    g.fillStyle = INK; g.beginPath(); g.roundRect(-0.36, -0.33, 0.72, 0.66, 0.08); g.fill();
+    g.fillStyle = '#7fc7d9'; g.beginPath(); g.roundRect(-0.33, -0.3, 0.66, 0.6, 0.06); g.fill();
+    for (let i = 0; i < 6; i++) line(g, '#b9e6f0', 0.03, [-0.32, -0.25 + i * 0.1], [0.32, -0.21 + i * 0.1]);
+  }
+  end(-0.36);
+  g.fillStyle = shade(wood, -60); g.beginPath(); g.ellipse(0, -0.36, 0.08, 0.03, 0, 0, 7); g.fill();
+  g.restore();
 }
 
 function strawTrim(g, u, a, b, y, t) { // a thick fringe of hay instead of felt
@@ -443,6 +508,9 @@ export function draw(g, view) {
   g.restore();
   for (const [x, y] of marks) { line(g, '#fff3d6', 0.1, [x - 0.2, y - 0.2], [x + 0.2, y + 0.2]); line(g, '#fff3d6', 0.1, [x + 0.2, y - 0.2], [x - 0.2, y + 0.2]); }
 
+  drawZips(g, L, view.zip ?? -1, t);
+  if ((view.zip ?? -1) < 0) L.zips.forEach((p) => drawPull(g, p, now));
+  L.spoolsAt.forEach((p, i) => drawSpool(g, p, (view.spools ?? 0) >> i & 1, now));
   L.stars.forEach(([x, y], i) => { if (!(got >> i & 1)) sequin(g, x, y + Math.sin(now * 2.4 + i * 2) * 0.07, now + i); });
   if (tail.length > 1) line(g, YARN, 0.1, ...tail);
   if (hero?.floor != null) { // a soft shadow on whatever is below, smaller the higher the button is

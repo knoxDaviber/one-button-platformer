@@ -43,6 +43,9 @@ export const play = {
   star: () => { note(1175, 1175, 0.12, 'triangle', 0.08); note(1760, 1760, 0.3, 'triangle', 0.08, 0.07); },
   tense: (time) => { note(160, 330, time, 'sawtooth', 0.025); note(320, 660, time, 'sine', 0.05); }, // the thread drawn tight
   pull: (length) => { const f = 700 / (1 + length * 0.16); note(f, f * 0.995, 0.7, 'triangle', 0.18); note(f * 2, f * 2, 0.35, 'sine', 0.07); }, // longer is lower
+  pocket: () => { note(500, 180, 0.12, 'sine', 0.14); note(260, 640, 0.14, 'sine', 0.1, 0.1); }, // in... and out
+  zip: () => { for (let i = 0; i < 7; i++) note(700 + i * 90, 600 + i * 90, 0.025, 'square', 0.025, i * 0.03); },
+  spool: () => [659, 784, 988].forEach((f, i) => note(f, f, 0.22, 'triangle', 0.1, i * 0.07)),
   die: () => { note(300, 70, 0.3, 'triangle', 0.16); note(700, 200, 0.08, 'square', 0.03); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => note(f, f, 0.35, 'triangle', 0.12, i * 0.09)),
   fanfare: () => { // a chapter is done: a little march up, a held chord and a twinkle on top
@@ -97,6 +100,20 @@ const TUNES = [
       { root: 72, voice: 'box', notes: '0 - 4 - 7 - 12 - | 11 - 7 - 9 - - - | 5 - 9 - 12 - 9 - | 7 - - - . . . . | 0 - 4 - 7 - 12 - | 14 - 12 - 11 - 9 - | 7 - 5 - 4 - 2 - | 0 - - - . . . .' },
       { root: 48, voice: 'pluck', notes: '0 . 7 . 0 . 7 . | 7 . 2 . 7 . 2 . | 5 . 0 . 5 . 0 . | 7 . 2 . 7 . 2 . | 0 . 7 . 0 . 7 . | 2 . 9 . 7 . 2 . | 5 . 0 . 7 . 2 . | 0 . 7 . 0 . . .' },
       { root: 84, voice: 'tick', notes: '0 . 0 . 0 . 0 .' },
+    ],
+  },
+  { // the coat pocket: a sly, swingy tune in E minor, with hide-and-seek in it
+    bpm: 104, parts: [
+      { root: 64, voice: 'pluck', notes: '0 . 3 . 7 - 5 3 | 2 . 3 . 5 - . . | 0 . 3 . 7 - 10 7 | 8 - 7 - . . . . | 12 . 10 . 7 - 5 3 | 2 . 3 . 5 - 7 - | 3 - 2 - -2 - 2 - | 0 - - - . . . .' },
+      { root: 40, voice: 'bass', notes: '0 . . 7 0 . . 7 | -2 . . 5 -2 . . 5 | 0 . . 7 0 . . 7 | -4 . . 3 -5 . . 2 | 0 . . 7 0 . . 7 | -2 . . 5 -2 . . 5 | -4 . . 3 -5 . . 2 | 0 . . 7 0 . . .' },
+      { root: 76, voice: 'tick', notes: '. . 0 . . . 0 .' },
+    ],
+  },
+  { // the quilt: a long, unhurried tune in B flat for long seams
+    bpm: 96, parts: [
+      { root: 70, voice: 'flute', notes: '0 - - 2 4 - 7 - | 9 - 7 - 4 - - - | 5 - - 4 2 - 0 - | 2 - - - . . . . | 0 - - 2 4 - 7 - | 12 - 11 - 9 - 7 - | 5 - 4 - 2 - 4 - | 0 - - - . . . .' },
+      { root: 46, voice: 'bass', notes: '0 . 7 . 12 . 7 . | 5 . 9 . 12 . 9 . | 2 . 5 . 9 . 5 . | 7 . 11 . 14 . 11 . | 0 . 7 . 12 . 7 . | 9 . 4 . 9 . 4 . | 5 . 0 . 7 . 2 . | 0 . 7 . 12 . . .' },
+      { root: 82, voice: 'box', notes: '. . . . . . . . | . . . . 12 - - - | . . . . . . . . | . . . . 14 - - - | . . . . . . . . | . . . . 16 - - - | . . . . . . . . | 12 - - - . . . .' },
     ],
   },
 ];

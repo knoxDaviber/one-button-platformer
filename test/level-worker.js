@@ -15,7 +15,7 @@ const starRun = findRun(withThread(level, lines));
 const L = withThread(bare, lines), map = solve(L);
 
 const idle = newState(L);
-while (idle.status === 'run' && idle.t < 60 * HZ) step(L, idle, false);
+while ((idle.status === 'run' || idle.status === 'spool') && idle.t < 60 * HZ) { idle.status = 'run'; step(L, idle, false); }
 
 // The same sewing by an unsteady hand: every corner up to 0.35 tiles off, always the same six wobbles.
 let seed = 7;
@@ -28,14 +28,20 @@ for (let i = 0; i < 6; i++) {
 
 const flipped = parse(dailyLevel(workerData)), flippedLines = flipped.sample.map((raw) => sew(flipped, raw));
 const length = (all) => all.reduce((sum, l) => sum + lengthOf(l), 0);
+function stageUse(level, lines) { // stages: how many sample lines belong to the start and to each spool
+  const counts = level.stages || [lines.length], budgets = [level.thread, ...(level.spools || [])];
+  let from = 0;
+  return counts.map((n, i) => { const part = lines.slice(from, from += n); return { used: length(part), budget: budgets[i] }; });
+}
 
 parentPort.postMessage({
-  daily: length(flippedLines) <= flipped.thread && Boolean(findRun(withThread(flipped, flippedLines))),
+  daily: stageUse(flipped, flippedLines).every((st) => st.used <= st.budget + 1e-9) && Boolean(findRun(withThread(flipped, flippedLines))),
   stars: level.stars.length,
   end: map.won ? replay(L, map.inputs) : null,
   starEnd: starRun ? replay(withThread(level, lines), starRun) : null,
   window: map.won ? pressWindow(map) : 0,
   used: length(lines),
+  stages: stageUse(level, lines), // thread each stage's sample takes, against what it gets
   withoutThread: solve(bare, true).won,
   withoutPressing: idle.status === 'won',
   steady,

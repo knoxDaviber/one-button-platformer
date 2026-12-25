@@ -1,5 +1,5 @@
 # Handover
-**Status (2026-12-25):** 42 levels in six chapters, all on `main`, online at https://knoxdaviber.github.io/one-button-platformer/ (GitHub Pages serves `main`: a push is a release). All 57 tests pass. The user has started playing; chapters 3 to 6 are new and unplayed by a person.
+**Status (2026-12-25):** 54 levels in eight chapters, all on `main`, online at https://knoxdaviber.github.io/one-button-platformer/ (GitHub Pages serves `main`: a push is a release). All 57 tests pass. The user has started playing; chapters 3 to 6 are new and unplayed by a person.
 
 ## Built
 - Sew first (limited thread, ends snap to pegs and cloth, undo), then the button rolls by itself with one button. Three star sequins per level.
@@ -8,6 +8,8 @@
 - **4 The attic** (6): jump + pull (`jump: true`): a press jumps on cloth, draws the thread on thread; wall jumps work.
 - **5 The garden** (6): swing + pull: pegs in pull levels, no jumping.
 - **6 The wardrobe** (6): all three; ends at the coat.
+- **7 The coat pocket** (6, jumping): pockets (`1`-`4`, each number twice: in one, out of the other, moving the same way) and zippers (`z` cloth is solid until the run touches a pull `p`; one group per level).
+- **8 The quilt** (6, jumping): spools (`@`). Reaching one stops the run; you sew the next stretch with `spools[i]` thread (in the order reached), earlier thread is locked, and a death starts from the spool. `stages` says how many sample lines belong to each stretch; the test checks each against its own thread. The bot sews all stretches from the start and goes straight on at a spool, so a level must keep later thread out of reach before its spool.
 - **Made dailies** (`src/generate.js`): a level per day from the date's seed, built from pieces that each carry a way to sew them (gaps, pins, walls, steps, pegs over pits, high banks to pull up to). Kept only if the bot finishes it with that sewing, it can't be done without thread or pressing, 5 of 6 shaky sewings work and presses aren't too exact; stars go on the winning run. Kinds rotate: jump, swing, pull, mixed. Runs in a worker (`src/daily-worker.js`), about 1 to 2.5 s, kept for the day in the save. Falls back to a flipped known level. Counts only with all three stars; streak saved.
 - **Title screen:** drawn in code (`makeTitle`/`drawTitle` in `src/render.js`): a felt name label hung on two threads, a meadow, the button rolling and hopping along a path a needle sews. One big Play; a tap anywhere or Space also plays. A new player sees only Play and Mute; after the first win the corners get Levels and Daily, and Play becomes Continue with the next unfinished level named under it. Levels are their own screen (`menu` mode), with a back arrow to the title; Home in a level goes there.
 - **Feel:** the hero is a two-hole coat button whose holes are its eyes (raised rim, sunken dish, the loose thread it came off on curling from the top; it doesn't spin, two rim notches show the roll); it (looks where it rolls, blinks, strains while pulling, scared when falling far, smiles at stars and the goal) and a shadow on what is below. Screen shake on hard landings, bounces, pulls and deaths (off with reduced motion); a short freeze on stars and deaths; dust while rolling; stretch in the air; it pops back in after a death while a scared copy tumbles away (`RESPAWN` now 0.6 s); stitched rings for stars, snips, pulls and coming back; the goal is a sewing basket of buttons (`drawButtonhole`, name kept); the button hops in behind the rim before the card (0.85 s). Phones buzz on deaths and hard landings.
@@ -26,6 +28,7 @@
 - Headless Firefox at 1280x800: no console errors; sewing through cloth stops at its edge; first-death tip; music and fanfare start; the celebration draws; pulling draws the thread down and flings; the made daily opens; chapters 4 to 6 open.
 
 - Death hints for no thread (levels 1, 10, 18, 25), a full win of level 1 with the buttonhole moment and the card after it.
+- Chapters 7 and 8: every level passes the level test; in the browser a spool stop (thread refilled, earlier thread locked, Go goes on), a finish after a spool, and a zipper opening.
 - Title at 1280x720, 780x360 and 390x780; new and returning player; Levels and back; Continue opens the next level; a tap on the scene plays.
 - Phone sizes 740x320, 640x290 and 390x664 in a desktop browser with made-up touches and a made-up notch.
 
@@ -39,4 +42,5 @@
 See `docs/queue.md`. First: the user plays, especially pulling and chapters 4 to 6.
 
 ## Open decisions
+- The coat ending ("Home again", end of chapter 6) is no longer the last level: chapters 7 and 8 come after it. Move the ending to the quilt, or put the new chapters before the wardrobe?
 - Six older levels break the 26-30 by 15-18 size rule (First stitch, Short thread, Needlework too short; Up the seam, Home, Scarecrow too tall).

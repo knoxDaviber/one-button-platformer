@@ -8,11 +8,13 @@ export const today = (now = new Date()) => Math.floor((now - now.getTimezoneOffs
 
 export function dailyLevel(i) {
   const level = LEVELS[i], w = level.map[0].length, plain = parse(level);
-  const used = level.sample.reduce((sum, raw) => sum + lengthOf(sew(plain, raw)), 0);
+  const lengths = level.sample.map((raw) => lengthOf(sew(plain, raw))), tight = (n) => Math.ceil(n * 1.06 * 10) / 10;
+  let from = 0; // with spools, every stretch gets just a little more than its sample takes
+  const stages = (level.stages || [lengths.length]).map((n) => lengths.slice(from, from += n).reduce((a, b) => a + b, 0));
   return {
     ...level,
     daily: true, chalk: false, hints: undefined, facing: -1,
-    thread: Math.ceil(used * 1.06 * 10) / 10,
+    thread: tight(stages[0]), spools: level.spools && stages.slice(1).map(tight),
     sample: level.sample.map((raw) => raw.map(([x, y]) => [w - x, y])),
     map: level.map.map((row) => [...row].reverse().map((c) => ({ '<': '>', '>': '<' })[c] || c).join('')),
   };

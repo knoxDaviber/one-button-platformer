@@ -21,13 +21,15 @@ let mode = 'title';          // title, menu (the levels), sew, run, won
 let index = 0, bare, L;      // the level's place in the list, then the level without and with your thread
 let lines = [], raw = null, rawCost = 0, reach = THREAD.snap, tries = 0, marks = [];
 let s, prev, held = new Set(), paused = false, deadFor = 0, clock = 0, last = 0;
+let resumed = false, stretch = 0, locked = 0, budget = 0, check = null, spoolFor = 0, zipFor = 0; // spools: which stretch, lines sewn before it, its thread, where it goes on from
 let shake = 0, freeze = 0, rings = [], ghost = null, life = null, deaths = 0, lastHint = '', winFor = 0, happy = 0, born = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz = (ms) => { try { if (phone && !sound.muted) navigator.vibrate?.(ms); } catch { /* not allowed: fine */ } };
 let party = null, title = null, labelAt = 0, W, H, dpr, stage, stageUnit, backdrop, cam = null, hero = { angle: 0, squash: 0 }, tail = [], lint = [], pluck = null;
 
 const used = () => lines.reduce((sum, l) => sum + lengthOf(l), 0);
-const left = () => bare.thread - used() - (raw ? rawCost : 0);
+const fresh = () => lines.slice(locked).reduce((sum, l) => sum + lengthOf(l), 0); // this stretch's thread
+const left = () => budget - fresh() - (raw ? rawCost : 0);
 const cost = (pts) => (pts.length > 1 ? lengthOf(sew(bare, pts, reach)) : 0); // the thread a drawn line takes once sewn
 const seconds = (t) => (t / HZ).toFixed(1);
 
@@ -110,6 +112,7 @@ function open(i, daily) {
   fillScreen();
   index = i; bare = parse(daily ? { ...daily, daily: true, chalk: false, hints: undefined, day: today() } : LEVELS[i]); // a daily counts for the day it was opened
   clearTimeout(noteTimer); $('note').classList.add('away'); // a tip from the last level doesn't follow you
+  stretch = 0; locked = 0; check = null; budget = bare.thread; zipFor = 0;
   lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null; deaths = 0; lastHint = ''; rings = []; ghost = null;
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
@@ -123,10 +126,11 @@ function rethread() { L = withThread(bare, lines); gauge(); }
 function gauge() {
   if (!bare) return;
   const rest = Math.max(0, left());
-  $('spool').style.width = `${(rest / bare.thread) * 100}%`;
+  $('spool').style.width = `${(rest / budget) * 100}%`;
   $('rest').textContent = rest.toFixed(1);
-  $('undo').disabled = !lines.length;
-  $('tip').textContent = lines.length ? 'Sew more, or press Go'
+  $('undo').disabled = lines.length <= locked;
+  $('tip').textContent = lines.length > locked ? 'Sew more, or press Go'
+    : stretch ? 'A fresh spool! Sew the next stretch, then Go'
     : bare.daily ? 'All three stars, hardly any thread to spare'
     : bare.pull && bare.jump ? 'Press on cloth to jump. On thread, hold and let go to fling'
     : bare.pull && bare.pegs.length ? 'Hang threads from pegs, sew paths to pull on'
@@ -135,14 +139,22 @@ function gauge() {
 }
 
 function go() {
-  wake(); tries++; paused = false; tail = []; deadFor = 0;
+  wake(); if (!resumed) tries++; resumed = false; paused = false; tail = []; deadFor = 0; // going on from a spool is the same try
   show('run'); spawn();
 }
 
 function spawn() {
-  s = newState(L, held.size > 0); prev = { ...s }; hero.angle = 0; hero.squash = 0; tail = []; clock = 0; pluck = null;
+  s = check ? { ...check, down: held.size > 0 } : newState(L, held.size > 0); prev = { ...s }; // after a spool, from the spool
+  if (!s.zip) zipFor = 0; hero.angle = 0; hero.squash = 0; tail = []; clock = 0; pluck = null;
   life = { left: null, grabbed: false, turns: 0 }; born = 0; ghost = null; winFor = 0; happy = 0;
   rings.push({ x: s.x, y: s.y, t: 0, life: 0.45, size: 1.1, color: '#fff3d6' });
+}
+
+// A spool: the next stretch is sewn with its thread, and a death after it starts from it.
+function reachSpool() {
+  check = { ...s, status: 'run', ev: 0 }; stretch++; resumed = true; locked = lines.length; budget = bare.spools[stretch - 1]; // in the order they are reached
+  s = null; tail = []; show('sew');
+  hint(`A fresh spool: ${budget} thread for the next stretch`);
 }
 
 function backToSewing() { s = null; tail = []; show('sew'); }
@@ -184,7 +196,7 @@ canvas.addEventListener('pointermove', (e) => {
 function stitch(e) {
   const p = tileAt(e), from = raw.at(-1);
   if (!from) { if (!inCloth(bare, p)) raw.push(p); return; }
-  const to = clearPath(bare, from, p), d = Math.hypot(to[0] - from[0], to[1] - from[1]), room = bare.thread - used();
+  const to = clearPath(bare, from, p), d = Math.hypot(to[0] - from[0], to[1] - from[1]), room = budget - fresh();
   if (d < 0.12 || rawCost >= room) return;
   const at = (k) => [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
   let k = 1, c = cost([...raw, to]);
@@ -224,7 +236,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 window.addEventListener('popstate', () => { if (mode !== 'title') show(mode === 'menu' ? 'title' : 'menu'); });
 for (const type of ['contextmenu', 'touchstart']) canvas.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
-function undo() { if (lines.pop()) { play.snip(); rethread(); } }
+function undo() { if (lines.length > locked) { lines.pop(); play.snip(); rethread(); } }
 const firstOpen = () => Math.max(0, LEVELS.findIndex((l) => !saved.best[l.name]));
 function setMute(on) {
   mute(on); saved.muted = on; save();
@@ -312,6 +324,9 @@ function events(ev) {
   if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); ring('#ff9db2', 0.8); life.left = { how: 'snip', dir: s.dir }; }
   if (ev & EV.TENSE) { play.tense(FEEL.pullCharge); tell('pull', 'Hold to draw the thread down. The deeper, the higher it flings you', null); }
   if (ev & EV.PULL) { play.pull(prev.seg.len); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; kick(0.15 + 0.25 * prev.charge); ring('#ff9db2', 0.6 + prev.charge); life.left = { how: 'pull', charge: prev.charge }; }
+  if (ev & EV.POCKET) { play.pocket(); fluff(6, '#fff3d6'); ring('#fff3d6', 0.9); rings.push({ x: prev.x, y: prev.y, t: 0, life: 0.4, size: 0.9, color: '#fff3d6' }); tell('pocket', 'Pockets come in pairs: in one, out of the other'); }
+  if (ev & EV.ZIP) { play.zip(); ring('#d9dde6', 1.2); kick(0.15); }
+  if (ev & EV.SPOOL) { play.spool(); fluff(10, '#7fc7d9'); ring('#7fc7d9', 1.4); happy = 1; spoolFor = 0; }
   if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); ring('#ffe07a', 1.3); freeze = 0.04; happy = 0.8; }
   if (ev & EV.DIE) {
     play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0;
@@ -348,6 +363,7 @@ function leaving(p) {
 // What to say after a death, from how the button got there.
 function deathHint() {
   const fell = s.y > bare.h + 1, jumps = !bare.pull || bare.jump, how = life.left?.how;
+  if (stretch && lines.length === locked) return 'Sew the next stretch with the fresh thread, then press Go';
   if (!lines.length && !bare.pegs.length) return 'Sew a path first: drag where the button should roll, then press Go';
   if (bare.pegs.length && !L.swings.length && !lines.length) return bare.pull ? 'Sew a path to pull on, and hang threads from the pegs' : 'Drag down from a peg to hang a thread, then roll into its end to swing';
   if (!fell) {
@@ -393,6 +409,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
   if (mode === 'run' && !paused) {
     if (s.status === 'dead') { deadFor += dt; if (deadFor > RESPAWN) { tries++; spawn(); } }
+    else if (s.status === 'spool') { spoolFor += dt; if (spoolFor > 0.55) reachSpool(); }
     else if (s.status === 'won') { winFor += dt; if (winFor > 0.85) { wonAt = performance.now(); show('won'); } }
     else if (freeze > 0) freeze -= dt; // a moment's stop on a hit: you feel it
     else for (clock += dt; clock >= 1 / HZ && s.status === 'run'; clock -= 1 / HZ) {
@@ -404,7 +421,7 @@ function frame(now) {
       hero.angle += (s.x - prev.x) / 0.42 * Math.hypot(1, s.slope);
       if (s.t % 5 === 0) tail = [...tail.slice(-11), [s.x, s.y + 0.34]];
     }
-    text('time', `${seconds(s.t)} s`);
+    if (s) text('time', `${seconds(s.t)} s`); // a spool may have just sent you back to sewing
   }
   if (bare && mode !== 'menu' && mode !== 'title') {
     aim(dt);
@@ -413,7 +430,7 @@ function frame(now) {
     text('stars', starRow(count(s?.got ?? 0)));
     lint = lint.filter((p) => (p.life -= dt) > 0);
     for (const p of lint) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; }
-    const k = clock * HZ, at = s || { ...bare.start, slope: 0, status: 'run' };
+    const k = clock * HZ, at = s || check || { ...bare.start, slope: 0, status: 'run' };
     let x = s ? prev.x + (s.x - prev.x) * k : at.x, y = s ? prev.y + (s.y - prev.y) * k : at.y, pop = 1;
     born += dt; happy -= dt; shake = Math.max(0, shake - dt * 2.2);
     if (s) pop = born < 0.25 ? 1 + 0.25 * Math.sin(Math.min(1, born / 0.25) * Math.PI) - 0.25 * (1 - born / 0.25) ** 2 * 4 : 1; // pops in
@@ -421,6 +438,7 @@ function frame(now) {
       const e = Math.min(1, winFor / 0.45), ease = e * e * (3 - 2 * e);
       x += (bare.goal.x - x) * ease; y += (bare.goal.y + 0.45 - y) * ease - Math.sin(e * Math.PI) * 1.6;
     }
+    if ((s ?? check)?.zip) zipFor += dt;
     if (ghost) { ghost.vy += 34 * dt; ghost.x += ghost.vx * dt; ghost.y += ghost.vy * dt; ghost.angle += ghost.dir * 9 * dt; if ((ghost.life -= dt) <= 0) ghost = null; }
     for (const r of rings) r.t += dt;
     rings = rings.filter((r) => r.t < r.life);
@@ -431,7 +449,7 @@ function frame(now) {
     const quake = shake * shake * 12, sx = quake ? (Math.random() - 0.5) * quake : 0, sy = quake ? (Math.random() - 0.5) * quake : 0;
     const charged = s?.charge >= 1 ? Math.sin(now / 18) * 0.03 : 0; // fully drawn: it trembles
     draw(g, {
-      L: bare, W, H, dpr, cam, shake: [sx, sy], backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
+      L: bare, W, H, dpr, cam, shake: [sx, sy], zip: (s ?? check)?.zip ? zipFor : -1, spools: (s ?? check)?.spools ?? 0, backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
       cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
       bend: s?.charge && s.seg ? { from: s.seg.from, to: s.seg.to, x, y: y + 0.36, depth: pullDepth(s.seg, x) * s.charge } : null,

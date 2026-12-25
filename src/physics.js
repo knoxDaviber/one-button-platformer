@@ -7,18 +7,24 @@ const COYOTE = ticks(F.coyote), BUFFER = ticks(F.buffer), GRACE = ticks(F.wallGr
 const EPS = 1e-6;
 
 // What happened in a step, for sound and particles.
-export const EV = { JUMP: 1, LAND: 2, TURN: 4, WALLJUMP: 8, BOUNCE: 16, DIE: 32, WIN: 64, GRAB: 128, SNIP: 256, STAR: 512, PULL: 1024, TENSE: 2048 };
+export const EV = { JUMP: 1, LAND: 2, TURN: 4, WALLJUMP: 8, BOUNCE: 16, DIE: 32, WIN: 64, GRAB: 128, SNIP: 256, STAR: 512, PULL: 1024, TENSE: 2048, POCKET: 4096, ZIP: 8192, SPOOL: 16384 };
 
 /* Map letters:
    #  cloth (solid)      =  elastic (solid, launches you)      ^ v < >  pins, pointing that way
    o  peg (hang thread from it)        *  star sequin (three per level)
-   S  start              G  buttonhole (goal)  */
+   S  start              G  basket (goal)
+   1 2 3 4  pockets: each number twice; roll into one, come out of the other, still moving the same way
+   z  zipped cloth (solid until a zipper pull is touched)          p  zipper pull
+   @  spool: the run stops, you sew the next stretch with the spool's thread (level.spools, in the order they are reached) and go on from there */
 export function parse(level) {
   const rows = level.map;
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
-  const L = { ...level, w, h, cells: new Array(w * h).fill('.'), pins: [], pinsNear: Array.from({ length: w }, () => []), pegs: [], stars: [], start: null, goal: null };
+  const L = { ...level, w, h, cells: new Array(w * h).fill('.'), pins: [], pinsNear: Array.from({ length: w }, () => []), pegs: [], stars: [], start: null, goal: null, pockets: [], zips: [], spoolsAt: [] };
   rows.forEach((row, y) => [...row].forEach((c, x) => {
-    if ('#='.includes(c)) L.cells[y * w + x] = c;
+    if ('#=z'.includes(c)) L.cells[y * w + x] = c;
+    else if ('1234'.includes(c)) L.pockets.push({ x: x + 0.5, y: y + 0.5, id: c });
+    else if (c === 'p') L.zips.push([x + 0.5, y + 0.5]);
+    else if (c === '@') L.spoolsAt.push([x + 0.5, y + 0.5]);
     else if ('^v<>'.includes(c)) {
       const pin = { x, y, c };
       L.pins.push(pin);
@@ -31,6 +37,11 @@ export function parse(level) {
     else if (c !== '.') throw new Error(`${level.name}: unknown map letter "${c}" at ${x},${y}`);
   }));
   if (!L.start || !L.goal) throw new Error(`${level.name}: needs S and G`);
+  L.pockets.forEach((p, i) => { // each pocket knows its twin
+    p.to = L.pockets.findIndex((q, j) => j !== i && q.id === p.id);
+    if (p.to < 0 || L.pockets.filter((q) => q.id === p.id).length !== 2) throw new Error(`${level.name}: pocket ${p.id} needs exactly two`);
+  });
+  if (L.spoolsAt.length !== (level.spools || []).length) throw new Error(`${level.name}: ${L.spoolsAt.length} spools on the map, ${(level.spools || []).length} in spools`);
   return withThread(L, []);
 }
 
@@ -63,6 +74,9 @@ export function newState(L, down = false) {
     push: 0,                // sideways speed after a snip, until you touch something
     charge: 0,              // pull levels: how far the thread is drawn down, 0 to 1
     got: 0,                 // a bit for every sequin collected
+    pocket: -1,             // the pocket you just came out of: not again until you are clear of it
+    zip: 0,                 // 1 once a zipper pull was touched
+    spools: 0,              // a bit for every spool reached
     status: 'run', ev: 0,
   };
 }
@@ -72,18 +86,22 @@ export function cellAt(L, cx, cy) {
   return cy < 0 || cy >= L.h ? '.' : L.cells[cy * L.w + cx];
 }
 
+// Zipped cloth is solid until the run touches a zipper pull. step() sets this from the state it moves.
+let unzipped = false;
+const hard = (L, cx, cy) => { const c = cellAt(L, cx, cy); return c !== '.' && !(c === 'z' && unzipped); };
+
 function blocked(L, x, y) {
   const x1 = Math.floor(x + SIZE - EPS), y1 = Math.floor(y + SIZE - EPS);
   for (let cy = Math.floor(y - SIZE + EPS); cy <= y1; cy++)
     for (let cx = Math.floor(x - SIZE + EPS); cx <= x1; cx++)
-      if (cellAt(L, cx, cy) !== '.') return true;
+      if (hard(L, cx, cy)) return true;
   return false;
 }
 
 // On a thread the button counts as round below its middle, so a slope can carry it over the corner of a ledge.
 function roundBlocked(L, x, y) {
-  return cellAt(L, Math.floor(x), Math.floor(y + SIZE - EPS)) !== '.'
-    || [-SIZE + EPS, SIZE - EPS].some((dx) => [-SIZE + EPS, -EPS].some((dy) => cellAt(L, Math.floor(x + dx), Math.floor(y + dy)) !== '.'));
+  return hard(L, Math.floor(x), Math.floor(y + SIZE - EPS))
+    || [-SIZE + EPS, SIZE - EPS].some((dx) => [-SIZE + EPS, -EPS].some((dy) => hard(L, Math.floor(x + dx), Math.floor(y + dy))));
 }
 
 // The thread to stand on at x, for feet moving from (ox, of) to (x, f). Rolling follows the highest thread within
@@ -132,7 +150,7 @@ const turn = (s) => { s.dir = -s.dir; s.ev |= EV.TURN; };
 // Moves the state on by one tick. `down` is the one button.
 export function step(L, s, down) {
   if (s.status !== 'run') return s;
-  s.t++; s.ev = 0;
+  s.t++; s.ev = 0; unzipped = s.zip > 0;
   s.buf = down && !s.down ? BUFFER : Math.max(0, s.buf - 1);
   s.down = down;
   if (s.swing >= 0) return swing(L, s);
@@ -238,7 +256,18 @@ function grab(L, s) {
 function touch(L, s) {
   if (s.y > L.h + 1 || L.pinsNear[Math.floor(s.x)]?.some((p) => hitsPin(p, s))) { s.status = 'dead'; s.ev |= EV.DIE; }
   else if (Math.abs(s.x - L.goal.x) < 0.8 && Math.abs(s.y - L.goal.y) < 1.1) { s.status = 'won'; s.ev |= EV.WIN; }
-  else if (s.swing < 0 && L.swings.length) grab(L, s);
+  else if (L.spoolsAt.some(([x, y], i) => !(s.spools >> i & 1) && Math.hypot(s.x - x, s.y - y) < 0.75 && (s.spools |= 1 << i))) { s.status = 'spool'; s.ev |= EV.SPOOL; }
+  else {
+    if (!s.zip && L.zips.some(([x, y]) => Math.hypot(s.x - x, s.y - y) < 0.75)) { s.zip = 1; unzipped = true; s.ev |= EV.ZIP; }
+    if (s.pocket >= 0 && Math.hypot(s.x - L.pockets[s.pocket].x, s.y - L.pockets[s.pocket].y) > 0.95) s.pocket = -1;
+    const into = s.pocket < 0 && s.swing < 0 ? L.pockets.findIndex((p) => Math.hypot(s.x - p.x, s.y - p.y) < 0.55) : -1;
+    if (into >= 0) { // through the pocket: out of its twin, moving the same way
+      const out = L.pockets[into].to;
+      s.x = L.pockets[out].x; s.y = L.pockets[out].y; s.pocket = out;
+      s.ground = false; s.seg = null; s.slope = 0; s.coyote = 0; s.charge = 0; s.ev |= EV.POCKET;
+    }
+    if (s.swing < 0 && L.swings.length) grab(L, s);
+  }
   L.stars.forEach(([x, y], i) => {
     if (!(s.got >> i & 1) && Math.hypot(s.x - x, s.y - y) < F.starReach) { s.got |= 1 << i; s.ev |= EV.STAR; }
   });

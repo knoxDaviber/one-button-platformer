@@ -21,7 +21,15 @@ function key(s, grid) {
   k = k * 16 + Math.min(15, Math.round(s.push));
   for (const f of FLAGS) k = k * 2 + (s[f] ? 1 : 0);
   k = k * 16 + Math.round(s.charge * 15); // fine enough that a held pull never merges with a row of tiny taps
-  return k;
+  const more = (s.pocket + 1) * 64 + s.zip * 32 + s.spools; // a number holds no more: the rest goes in a string
+  return more ? `${k}:${more}` : k;
+}
+
+// One decision: HOLD ticks. At a spool the player sews and goes on from the same moment, so the bot just goes on
+// (the test sews every stage's thread from the start; levels keep later thread out of reach before its spool).
+export function advance(L, s, press) {
+  for (let i = 0; i < HOLD && (s.status === 'run' || s.status === 'spool'); i++) { if (s.status === 'spool') s.status = 'run'; step(L, s, press); }
+  if (s.status === 'spool') s.status = 'run';
 }
 
 // firstWin: stop at the first finish, for when only "can it be done" matters. Finishing needs every star in L.stars.
@@ -36,7 +44,7 @@ export function solve(L, firstWin = false, grid = 6) {
     if (nodes[n].s.status !== 'run') continue;
     for (const press of [false, true]) {
       const s = { ...nodes[n].s };
-      for (let i = 0; i < HOLD && s.status === 'run'; i++) step(L, s, press);
+      advance(L, s, press);
       if (s.status === 'dead' || (s.status === 'won' && s.got !== all)) continue;
       const k = s.status === 'won' ? -nodes.length : key(s, grid);
       let to = seen.get(k);
@@ -65,7 +73,7 @@ export function findRun(L) {
 // Plays recorded decisions from the start. This is the proof: no shortcuts, only step().
 export function replay(L, inputs) {
   const s = newState(L);
-  for (const press of inputs) for (let i = 0; i < HOLD && s.status === 'run'; i++) step(L, s, press);
+  for (const press of inputs) advance(L, s, press);
   return s;
 }
 
