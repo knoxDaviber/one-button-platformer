@@ -4,6 +4,18 @@
 // chalk: show the sample as a chalk line. hints: [x, y, word] sewn onto the background.
 export const CHAPTERS = ['The sewing table', 'The barn', 'The music room', 'The attic', 'The garden', 'The coat pocket', 'The quilt', 'The wardrobe'];
 
+// What each chapter's first level says on a card: what is new, and what a press does there.
+export const INTROS = [
+  ['Drag across the level to sew a path with your thread, then press Go.', 'While the button rolls, press to jump. Hold to jump higher.'],
+  ['New: pegs. Drag down from a peg to hang a thread.', 'Roll into its end to swing, and press to let go. Pressing still jumps.'],
+  ['New: pulling. No jumping in the music room!', 'On cloth a press does nothing. On thread, hold to draw it down, then let go to fling.'],
+  ['Jumping is back, with pulling.', 'On cloth a press jumps. On thread, hold and let go to fling.'],
+  ['Swinging and pulling, and no jumping.', 'Hang threads from pegs to swing, sew threads to pull on. On cloth a press does nothing.'],
+  ['New: pockets and zippers. Pressing jumps again; no pulling here.', 'Roll into a pocket and come out of its twin. Touch a zipper pull to open zipped cloth.'],
+  ['New: spools. Pressing jumps.', 'Reach a spool and you sew the next stretch with fresh thread. If you fall after it, you start from the spool.'],
+  ['Everything together, one last time.', 'On cloth a press jumps, on thread it pulls, and on a swing it lets go. Get the button home to its coat!'],
+];
+
 export const LEVELS = [
   {
     name: 'First stitch', chapter: 0, theme: 'meadow', thread: 10, chalk: true,

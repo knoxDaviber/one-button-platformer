@@ -17,6 +17,7 @@
 - **Death hints** (`deathHint` in `src/main.js`): every death says what went wrong, from how the button left the ground (rolled off a thread end or an edge, a short or full jump, a wall jump, a bounce, a pull and how deep, a snip and which way) and what killed it (pin or fall). No thread sewn yet, or no thread hung from pegs, says so first. The same hint twice in a row brings the Sew tip; back and forth six times says Stuck.
 - **Sewing:** a stitch stops at the first cloth in its way; the spool counts the thread a line takes once sewn; drawing uses where the camera is heading.
 - **Music:** a tune per chapter in `src/sound.js`, written as note strings; a fanfare and felt confetti when a chapter ends. Mute covers all.
+- **Rules on show:** the first level of each chapter opens a card (`INTROS` in `src/levels.js`) with what is new and what a press does there; a label in the top bar always says it ("Press: jump · pull on thread"); pressing on cloth where that does nothing says so once per level.
 - **Tips once ever** (saved in `told`): Sew button after the first death, wall jumps on first wall touch, pulling on first draw, the mixed controls on first chapter 4 level.
 - `src/physics.js` rules, `src/thread.js` sewing, `src/solver.js` the bot (game and tests), `src/render.js` drawing, `src/main.js` screens and input, `src/config.js` all feel numbers.
 - `test/check-level.js 19 20` checks single levels the way `npm test` does.

@@ -1,6 +1,6 @@
 // Ties it together: sew first, then roll. Holds the screens, the input, the camera and the clock.
 import { HZ, RESPAWN, THREAD } from './config.js';
-import { LEVELS, CHAPTERS } from './levels.js';
+import { LEVELS, CHAPTERS, INTROS } from './levels.js';
 import { dailyLevel, dailyIndex, today } from './daily.js';
 import { parse, withThread, newState, step, EV, pullDepth, cellAt } from './physics.js';
 import { FEEL } from './config.js';
@@ -38,6 +38,7 @@ function show(next) {
   mode = next;
   document.body.dataset.mode = mode;
   raw = null; held.clear();
+  if (mode !== 'sew') $('intro').hidden = true;
   if (mode !== 'title' && !history.state) history.pushState(1, ''); // so a phone's Back goes to the levels, not off the page
   if (mode === 'title' || mode === 'menu') { music(0); document.body.style.background = THEMES.meadow.hem; }
   if (mode === 'title') {
@@ -117,9 +118,29 @@ function open(i, daily) {
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
   music(bare.chapter);
-  if (bare.pull && bare.jump && !daily) tell('mix', 'Now a press jumps on cloth, and draws the thread down on thread');
+  text('rules', rules(bare)); deadPress = false;
+  if (!daily && number(i) === 1 && !saved.told[`chapter${bare.chapter}`]) intro(bare.chapter);
   rethread(); scenery(); show('sew');
 }
+
+// What a press does in this level, always on show: chapters differ, and the player shouldn't have to guess.
+function rules(level) {
+  const does = [];
+  if (!level.pull || level.jump) does.push('jump');
+  if (level.pull) does.push(level.jump ? 'pull on thread' : 'pull on thread only');
+  if (level.pegs.length) does.push('let go of a swing');
+  return `Press: ${does.join(' · ')}`;
+}
+
+// The first level of a chapter opens with a card: what's new, and what a press does here.
+function intro(c) {
+  saved.told[`chapter${c}`] = 1; save();
+  $('intro-title').textContent = `Chapter ${c + 1}: ${CHAPTERS[c]}`;
+  $('intro-text').replaceChildren(...INTROS[c].map((line) => Object.assign(document.createElement('p'), { textContent: line })));
+  $('intro').hidden = false;
+}
+const closeIntro = () => { $('intro').hidden = true; };
+let deadPress = false; // pressed on cloth where a press doesn't jump: said once per level
 
 function rethread() { L = withThread(bare, lines); gauge(); }
 
@@ -166,6 +187,7 @@ function press(id) {
   wake();
   if (mode === 'won') { if (performance.now() - wonAt > 500) next(); return; } // not with the last jump
   if (mode !== 'run') return;
+  if (s && bare.pull && !bare.jump && s.ground && !s.seg && s.swing < 0 && !deadPress) { deadPress = true; hint('No jumping in this chapter: a press only pulls on thread'); }
   if (paused) { paused = false; held.add(id); s.down = true; return; }
   if (held.size) s.down = false; // a second finger is a new press
   held.add(id);
@@ -221,6 +243,7 @@ function release(e) {
 for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release);
 
 window.addEventListener('keydown', (e) => {
+  if (!$('intro').hidden) { if (['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); closeIntro(); } return; }
   if (e.key === 'Escape') return mode === 'run' || mode === 'won' ? backToSewing() : show(mode === 'sew' ? 'menu' : 'title');
   if (mode === 'sew' && (e.key === 'Backspace' || (e.key === 'z' && (e.ctrlKey || e.metaKey)))) return undo();
   if (e.code !== 'Space' && e.key !== 'ArrowUp') return;
@@ -245,7 +268,7 @@ function setMute(on) {
 const on = (id, act) => { $(id).onclick = (e) => { e.currentTarget.blur(); wake(); act(); }; };
 on('go', go); on('undo', undo); on('sew', backToSewing); on('again', backToSewing); on('next', next);
 on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('mute2', () => setMute(!sound.muted));
-on('back', () => show('title')); on('to-levels', () => show('menu')); on('start', () => open(firstOpen())); on('daily', playDaily);
+on('back', () => show('title')); on('intro-ok', closeIntro); on('to-levels', () => show('menu')); on('start', () => open(firstOpen())); on('daily', playDaily);
 
 // Today's daily is made from the date (src/generate.js) and kept for the day. If that fails, a known level, flipped.
 let making = false;
@@ -427,7 +450,7 @@ function frame(now) {
     aim(dt);
     hero.squash *= Math.exp(-dt * 12);
     if (pluck) pluck.t += dt;
-    text('stars', starRow(count(s?.got ?? 0)));
+    text('stars', starRow(count((s ?? check)?.got ?? 0))); // at a spool, what you had when you reached it
     lint = lint.filter((p) => (p.life -= dt) > 0);
     for (const p of lint) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; }
     const k = clock * HZ, at = s || check || { ...bare.start, slope: 0, status: 'run' };
@@ -451,7 +474,7 @@ function frame(now) {
     const charged = s?.charge >= 1 ? Math.sin(now / 18) * 0.03 : 0; // fully drawn: it trembles
     draw(g, {
       L: bare, W, H, dpr, cam, shake: [sx, sy], won: at.status === 'won', zip: (s ?? check)?.zip ? zipFor : -1, spools: (s ?? check)?.spools ?? 0, backdrop, stage, stageUnit, lines, raw, marks, tail, lint, rings, ghost,
-      cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
+      cut: (s ?? check)?.cut ?? 0, got: (s ?? check)?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
       bend: s?.charge && s.seg ? { from: s.seg.from, to: s.seg.to, x, y: y + 0.36, depth: pullDepth(s.seg, x) * s.charge } : null,
       hero: at.status === 'dead' ? null : { x: x + charged, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.status === 'won' ? 0 : at.slope, angle: hero.angle,
