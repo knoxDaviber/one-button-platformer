@@ -79,11 +79,24 @@ test('in pull levels a press on cloth does nothing and a longer thread throws hi
   const top = (to) => {
     const room = { ...gap, pull: true }, L = withThread(room, [sew(room, [[4.6, 4], [to, 4]])]);
     let best = 99;
-    run(L, (s) => s.x > (4.6 + to) / 2 - 0.2, (s) => { best = Math.min(best, s.y); return s.x > 12; });
+    let held = 0; // hold for a full pull, letting go near the middle of the thread
+    run(L, (s) => s.x > (4.6 + to) / 2 - 2.2 && held++ < 0.5 * HZ, (s) => { best = Math.min(best, s.y); return s.x > 12; });
     return best;
   };
   assert.ok(top(11.4) < top(7.5) - 0.8, `${top(11.4)} against ${top(7.5)}`);
   assert.equal(run({ ...gap, pull: true }, (s) => s.t >= 5, (s) => s.t > 15).y, gap.start.y);
+});
+
+test('in pull levels holding draws the thread down, letting go throws, and a full pull beats a tap', () => {
+  const room = { ...gap, pull: true }, L = withThread(room, [sew(room, [[4.6, 4], [11.4, 4]])]);
+  const throwOf = (hold) => {
+    let t0 = 0, top = 99;
+    const s = run(L, (s) => { if (!t0 && s.x > 6) t0 = s.t; return t0 && s.t < t0 + hold * HZ; }, (s) => { top = Math.min(top, s.y); return s.x > 12 || (t0 && s.t > t0 + 2 * HZ); });
+    return { top, s };
+  };
+  const held = run(L, (s) => s.x > 6, (s) => s.x > 7.5);
+  assert.ok(held.charge > 0.5 && held.ground, 'still rolling, thread drawn down');
+  assert.ok(throwOf(0.5).top < throwOf(1 / HZ * 4).top - 1, 'a full pull goes much higher than a tap');
 });
 
 test('the daily level changes every day and goes through all of them', () => {

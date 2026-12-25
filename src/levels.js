@@ -378,7 +378,7 @@ export const LEVELS = [
   },
   {
     name: 'Pluck', chapter: 2, theme: 'music', thread: 11, pull: true, chalk: true,
-    hints: [[12.5,10.4,"pull here"]],
+    hints: [[12.5,10.4,"hold, let go"]],
     sample: [[[7.6,12],[17,12]]],
     map: [
       '..........................',

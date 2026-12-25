@@ -7,7 +7,7 @@ const COYOTE = ticks(F.coyote), BUFFER = ticks(F.buffer), GRACE = ticks(F.wallGr
 const EPS = 1e-6;
 
 // What happened in a step, for sound and particles.
-export const EV = { JUMP: 1, LAND: 2, TURN: 4, WALLJUMP: 8, BOUNCE: 16, DIE: 32, WIN: 64, GRAB: 128, SNIP: 256, STAR: 512, PULL: 1024 };
+export const EV = { JUMP: 1, LAND: 2, TURN: 4, WALLJUMP: 8, BOUNCE: 16, DIE: 32, WIN: 64, GRAB: 128, SNIP: 256, STAR: 512, PULL: 1024, TENSE: 2048 };
 
 /* Map letters:
    #  cloth (solid)      =  elastic (solid, launches you)      ^ v < >  pins, pointing that way
@@ -60,6 +60,7 @@ export function newState(L, down = false) {
     wall: 0, grace: 0, wallDir: 0,
     swing: -1, angle: 0, spin: 0, cut: 0, // the thread you hang from; cut has a bit for every snipped one
     push: 0,                // sideways speed after a snip, until you touch something
+    charge: 0,              // pull levels: how far the thread is drawn down, 0 to 1
     got: 0,                 // a bit for every sequin collected
     status: 'run', ev: 0,
   };
@@ -109,10 +110,17 @@ function launch(s, speed, ev) {
   s.buf = s.coyote = s.grace = 0; s.wall = 0; s.ev |= ev;
 }
 
-// Pull levels: a press tugs the thread you are on, and it throws you off at a right angle.
+// Pull levels: holding draws the thread you roll on down like a bowstring; letting go throws you off it at a right angle.
+// A long thread, drawn down near its middle and all the way, throws hardest.
+export function pullDepth(seg, x) { // how deep a full pull sinks the button, in tiles
+  const at = Math.max(0, Math.min(1, (x - seg.from) / (seg.to - seg.from)));
+  return Math.min(1, 0.2 + 0.07 * (seg.to - seg.from)) * Math.max(0.15, 4 * at * (1 - at));
+}
 function pull(s) {
   const { from, to } = s.seg, at = (s.x - from) / (to - from), lean = Math.hypot(1, s.slope);
-  const v = Math.min(F.pullMax, F.pullMin + F.pullPerTile * (to - from) * Math.max(0, 4 * at * (1 - at)));
+  const full = Math.min(F.pullMax, F.pullMin + F.pullPerTile * (to - from) * Math.max(0, 4 * at * (1 - at)));
+  const v = full * (F.pullTap + (1 - F.pullTap) * s.charge);
+  s.charge = 0;
   const vx = s.dir * F.speed + (v * s.slope) / lean;
   launch(s, v / lean, EV.PULL);
   s.rising = false; s.push = Math.max(1, Math.abs(vx)); s.dir = vx < 0 ? -1 : 1;
@@ -128,16 +136,20 @@ export function step(L, s, down) {
   s.down = down;
   if (s.swing >= 0) return swing(L, s);
 
-  if (s.buf) {
-    if (L.pull) { if (s.seg && (s.ground || s.coyote)) pull(s); }
-    else if (s.ground || s.coyote) launch(s, F.jump, EV.JUMP);
+  // On a thread in a pull level the button draws it down while held. Elsewhere a press jumps, unless the level only pulls.
+  const onThread = L.pull && s.seg && (s.ground || s.coyote);
+  if (onThread && down) { if (!s.charge) s.ev |= EV.TENSE; s.charge = Math.min(1, s.charge + DT / F.pullCharge); }
+  else if (onThread && s.charge) pull(s);
+  else if (!onThread) s.charge = 0;
+  if (s.buf && !onThread && (!L.pull || L.jump)) {
+    if (s.ground || s.coyote) launch(s, F.jump, EV.JUMP);
     else if (s.grace) { s.dir = -s.wallDir; launch(s, F.wallJump, EV.WALLJUMP); }
   }
   if (s.rising && !down && s.vy < 0) { s.vy *= F.cut; s.rising = false; }
   if (s.vy >= 0) s.rising = false;
 
   const ox = s.x, feet = s.y + SIZE, was = s.ground;
-  const nx = ox + s.dir * (s.push || F.speed) * DT / (was ? Math.hypot(1, s.slope) : 1);
+  const nx = ox + s.dir * (s.push || F.speed * (1 - F.pullSlow * s.charge)) * DT / (was ? Math.hypot(1, s.slope) : 1);
 
   // rolling along a thread
   const line = was && threadUnder(L, ox, feet, nx, feet, true);

@@ -2,7 +2,8 @@
 import { HZ, RESPAWN } from './config.js';
 import { LEVELS, CHAPTERS } from './levels.js';
 import { dailyLevel, dailyIndex, today } from './daily.js';
-import { parse, withThread, newState, step, EV } from './physics.js';
+import { parse, withThread, newState, step, EV, pullDepth } from './physics.js';
+import { FEEL } from './config.js';
 import { sew, lengthOf, inCloth, clearPath } from './thread.js';
 import { makeBackdrop, makeStage, draw, THEMES, makeParty, drawParty } from './render.js';
 import { sound, play, wake, mute, music } from './sound.js';
@@ -97,7 +98,7 @@ function gauge() {
   $('undo').disabled = !lines.length;
   $('tip').textContent = lines.length ? 'Sew more, or press Go'
     : bare.daily ? 'All three stars, hardly any thread to spare'
-    : bare.pull ? 'Sew a path. While rolling, press to pull the thread'
+    : bare.pull ? 'Sew a path. On it, hold to draw the thread down, let go to fling'
     : bare.pegs.length ? 'Drag down from a peg to hang a thread' : 'Drag across the level to sew a path';
 }
 
@@ -237,6 +238,7 @@ function events(ev) {
   if (ev & EV.TURN) play.turn();
   if (ev & EV.GRAB) { play.grab(); hero.squash = 0.15; }
   if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); }
+  if (ev & EV.TENSE) { play.tense(FEEL.pullCharge); tell('pull', 'Hold to draw the thread down. The deeper, the higher it flings you', null); }
   if (ev & EV.PULL) { play.pull(prev.seg.to - prev.seg.from); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; }
   if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); }
   if (ev & EV.DIE) { tell('sew', 'Want a different path? Tap Sew (or Esc) to change your thread, then Go', 'sew'); play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0; }
@@ -281,7 +283,8 @@ function frame(now) {
       L: bare, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, marks, tail, lint,
       cut: s?.cut ?? 0, got: s?.got ?? 0, swing: s?.swing ?? -1, pluck, now: now / 1000,
       chalk: bare.chalk && !lines.length && !raw ? bare.sample : null,
-      hero: at.status === 'dead' ? null : { x, y, slope: at.slope, angle: hero.angle, squash: hero.squash },
+      bend: s?.charge && s.seg ? { from: s.seg.from, to: s.seg.to, x, y: y + 0.36, depth: pullDepth(s.seg, x) * s.charge } : null,
+      hero: at.status === 'dead' ? null : { x, y: y + (s?.charge && s.seg ? pullDepth(s.seg, x) * s.charge : 0), slope: at.slope, angle: hero.angle, squash: hero.squash },
     });
   }
   if (party && !drawParty(pg, party, W, H, dpr, dt)) { pg.clearRect(0, 0, confetti.width, confetti.height); party = null; }

@@ -25,6 +25,9 @@ export const FEEL = {
   pullMin: 8,          // in pull levels: launch speed at the very end of a thread...
   pullPerTile: 1.3,    // ...plus this for every tile of thread, in full at its middle
   pullMax: 20,
+  pullCharge: 0.45,    // holding this long draws the thread all the way down
+  pullTap: 0.35,       // a quick tap still throws this much of a full pull
+  pullSlow: 0.5,       // drawn all the way down, the button rolls this much slower
   starReach: 0.8,      // how close counts as collecting a sequin
 };
 

@@ -324,7 +324,7 @@ function sequin(g, x, y, now) {
 
 // ---- one frame
 export function draw(g, view) {
-  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, now } = view, t = THEMES[L.theme];
+  const { L, W, H, dpr, cam, backdrop, stage, stageUnit, lines, raw, chalk, hero, tail, lint, marks, cut, got, swing, pluck, bend, now } = view, t = THEMES[L.theme];
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const bw = W * 1.25, bh = H * 1.1, px = Math.max(0, Math.min(1, cam.x / L.w)), py = Math.max(0, Math.min(1, cam.y / L.h));
   g.drawImage(backdrop, -(bw - W) * px, -(bh - H) * py, bw, bh);
@@ -347,7 +347,12 @@ export function draw(g, view) {
     if (hangs(L, l)) { hung++; hanging(g, l, cut >> hung & 1, swing === hung ? hero : null, now + hung); continue; }
     const xs = l.map((p) => p[0]), from = Math.min(...xs), to = Math.max(...xs);
     const wave = pluck?.from === from && pluck.to === to ? Math.sin(pluck.t * 55) * Math.exp(-pluck.t * 5) * 0.45 : 0; // a plucked string
-    yarn(g, wave ? l.map(([x, y]) => [x, y + wave * 4 * (x - from) * (to - x) / (to - from) ** 2]) : l, 0.2);
+    let pts = wave ? l.map(([x, y]) => [x, y + wave * 4 * (x - from) * (to - x) / (to - from) ** 2]) : l;
+    if (bend?.from === from && bend.to === to) { // drawn down under the button, like a bowstring
+      const { x: bx, y: by, depth } = bend, sink = (x) => depth * (x < bx ? (x - from) / (bx - from || 1) : (to - x) / (to - bx || 1));
+      pts = [...pts.map(([x, y]) => [x, y + sink(x)]), [bx, by + depth]].sort((a, b) => a[0] - b[0]);
+    }
+    yarn(g, pts, 0.2);
   }
   if (raw?.length > 1) yarn(g, raw, 0.2);
   g.restore();

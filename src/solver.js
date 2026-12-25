@@ -1,7 +1,7 @@
 // A bot that plays a level with the game's own step(). It answers two questions:
 // can the level be finished, and how exact do the presses have to be?
-import { HZ } from '../src/config.js';
-import { newState, step } from '../src/physics.js';
+import { HZ } from './config.js';
+import { newState, step } from './physics.js';
 
 const HOLD = 4;                     // ticks between decisions (1/30 s)
 export const DECISION = HOLD / HZ;
@@ -20,6 +20,7 @@ function key(s, grid) {
   k = k * 8 + s.got;
   k = k * 16 + Math.min(15, Math.round(s.push));
   for (const f of FLAGS) k = k * 2 + (s[f] ? 1 : 0);
+  k = k * 4 + Math.round(s.charge * 3);
   return k;
 }
 

@@ -5,7 +5,7 @@ import { LEVELS } from '../src/levels.js';
 import { parse, newState, step, withThread } from '../src/physics.js';
 import { sew, lengthOf } from '../src/thread.js';
 import { dailyLevel } from '../src/daily.js';
-import { solve, findRun, replay, pressWindow } from './solver.js';
+import { solve, findRun, replay, pressWindow } from '../src/solver.js';
 
 const level = parse(LEVELS[workerData]);
 const bare = { ...level, stars: [] }; // sequins are extra: only the first check needs them
