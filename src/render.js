@@ -9,6 +9,9 @@ export const THEMES = {
   denim: { sky: '#22356a', far: '#38528f', near: '#5470aa', body: '#c4bcab', trim: '#62b26c', hem: '#16224a' },
   barn: { sky: '#c08a55', far: '#8f5b36', near: '#e6bf5f', body: '#7d4b3c', trim: '#f2d16b', hem: '#43281f', weave: 'corduroy', scene: 'barn', pane: '#8fd0dc', edge: 'straw' },
   night: { sky: '#55507f', far: '#3b3761', near: '#a98f5c', body: '#6a4a63', trim: '#e2bf69', hem: '#241f40', weave: 'corduroy', scene: 'barn', pane: '#1f2f63', edge: 'straw' },
+  attic: { sky: '#7d6892', far: '#5f4c78', near: '#b98d5f', body: '#4f6d8f', trim: '#f0c86a', hem: '#2e2442', weave: 'corduroy' },
+  garden: { sky: '#f3a983', far: '#d77a6e', near: '#6f9a5c', body: '#7a5640', trim: '#b5dc72', hem: '#3b2a22' },
+  wardrobe: { sky: '#2b3d63', far: '#3e5788', near: '#7288bb', body: '#c9a37b', trim: '#ef8fa8', hem: '#1a2440', weave: 'denim' },
   music: { sky: '#6b2f5c', far: '#93406f', near: '#4a2147', body: '#2f7376', trim: '#e9bd55', hem: '#2a1330', weave: 'corduroy', scene: 'stage' },
 };
 const YARN = '#e2476c', GOLD = '#f6bd3a', INK = '#2b2540', DANGER = '#d8382f';

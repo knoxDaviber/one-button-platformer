@@ -125,3 +125,12 @@ test('every tune parses into real notes', async () => {
     assert.ok(part.events.length && part.events.every((e) => Number.isFinite(e.midi) && e.midi > 30 && e.midi < 100 && e.end > e.at));
   }
 });
+
+test('a made daily is the same for everyone on a day, fair, and different the next day', async () => {
+  const { dailyMade } = await import('../src/generate.js');
+  const a = dailyMade(20800), b = dailyMade(20800), c = dailyMade(20801);
+  assert.ok(a && c, 'made a level');
+  assert.deepEqual(a.map, b.map);
+  assert.notDeepEqual(a.map, c.map);
+  assert.equal(a.map.join('').split('*').length - 1, 3, 'three stars');
+});

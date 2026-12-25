@@ -80,7 +80,7 @@ const count = (bits) => (bits & 1) + (bits >> 1 & 1) + (bits >> 2 & 1);
 const starRow = (n = 0) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 function open(i, daily) {
-  index = i; bare = parse(daily ? { ...dailyLevel(i), day: today() } : LEVELS[i]); // a daily counts for the day it was opened
+  index = i; bare = parse(daily ? { ...daily, daily: true, chalk: false, hints: undefined, day: today() } : LEVELS[i]); // a daily counts for the day it was opened
   lines = []; tries = 0; marks = []; s = null; tail = []; lint = []; cam = null;
   $('name').textContent = daily ? `Daily: ${bare.name}` : `${number(i)}. ${bare.name}`;
   document.body.style.background = THEMES[bare.theme].hem;
@@ -190,7 +190,27 @@ function setMute(on) {
 }
 const on = (id, act) => { $(id).onclick = (e) => { e.currentTarget.blur(); wake(); act(); }; };
 on('go', go); on('undo', undo); on('sew', backToSewing); on('again', backToSewing); on('next', next);
-on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('start', () => open(firstOpen())); on('daily', () => open(dailyIndex(today()), true));
+on('home', () => show('menu')); on('mute', () => setMute(!sound.muted)); on('start', () => open(firstOpen())); on('daily', playDaily);
+
+// Today's daily is made from the date (src/generate.js) and kept for the day. If that fails, a known level, flipped.
+let making = false;
+function playDaily() {
+  const day = today(), kept = saved.made?.day === day && saved.made.level;
+  if (kept) return open(-1, kept);
+  if (making) return;
+  making = true; $('daily').disabled = true; $('daily').textContent = "Sewing today's daily…";
+  const done = (level) => {
+    making = false; $('daily').disabled = false;
+    if (level) { saved.made = { day, level }; save(); open(-1, level); }
+    else open(dailyIndex(day), dailyLevel(dailyIndex(day)));
+  };
+  try {
+    const worker = new Worker(new URL('./daily-worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => { worker.terminate(); done(e.data); };
+    worker.onerror = () => { worker.terminate(); done(null); };
+    worker.postMessage(day);
+  } catch { done(null); }
+}
 
 // ---- size and camera
 function resize() {
@@ -206,7 +226,7 @@ const fit = () => { const r = room(); return Math.min(r.w / bare.w, r.h / bare.h
 const runScale = () => (fit() >= 20 ? fit() : Math.max(fit(), Math.min(40, W / 14, H / 10))); // zoom in only on small tiles
 function scenery() {
   stageUnit = Math.round(Math.min(runScale() * dpr, 96, Math.sqrt(9e6 / ((bare.w + 2) * (bare.h + 2)))));
-  stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, index, W, H);
+  stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, Math.max(0, index), W, H);
 }
 function view() { // where the camera wants to be
   const r = room(), scale = mode === 'sew' ? fit() : runScale(), whole = scale === fit(); // whole level in view
