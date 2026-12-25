@@ -20,7 +20,7 @@ function key(s, grid) {
   k = k * 8 + s.got;
   k = k * 16 + Math.min(15, Math.round(s.push));
   for (const f of FLAGS) k = k * 2 + (s[f] ? 1 : 0);
-  k = k * 4 + Math.round(s.charge * 3);
+  k = k * 16 + Math.round(s.charge * 15); // fine enough that a held pull never merges with a row of tiny taps
   return k;
 }
 

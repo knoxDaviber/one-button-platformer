@@ -259,7 +259,7 @@ function events(ev) {
   if (ev & EV.GRAB) { play.grab(); hero.squash = 0.15; }
   if (ev & EV.SNIP) { play.snip(); hero.squash = -0.15; fluff(5, '#ff9db2'); }
   if (ev & EV.TENSE) { play.tense(FEEL.pullCharge); tell('pull', 'Hold to draw the thread down. The deeper, the higher it flings you', null); }
-  if (ev & EV.PULL) { play.pull(prev.seg.to - prev.seg.from); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; }
+  if (ev & EV.PULL) { play.pull(prev.seg.len); hero.squash = -0.25; fluff(5, '#ff9db2'); pluck = { from: prev.seg.from, to: prev.seg.to, t: 0 }; }
   if (ev & EV.STAR) { play.star(); fluff(8, '#ffe07a'); }
   if (ev & EV.DIE) { tell('sew', 'Want a different path? Tap Sew (or Esc) to change your thread, then Go', 'sew'); play.die(); fluff(14, '#f6bd3a'); marks = [...marks.slice(-11), [s.x, Math.min(s.y, bare.h - 1)]]; deadFor = 0; }
   if (ev & EV.WIN) {

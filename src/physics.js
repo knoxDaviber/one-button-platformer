@@ -40,16 +40,17 @@ export const hangs = (L, pts) => pts.length === 2 && L.pegs.some((p) => p[0] ===
 // The level with these sewn lines in it. Lines are kept per column of tiles, so a lookup stays cheap.
 export function withThread(L, lines) {
   const cols = Array.from({ length: L.w }, () => []);
-  for (const pts of lines) for (let i = 1, xs = pts.map((p) => p[0]), from = Math.min(...xs), to = Math.max(...xs); i < pts.length; i++) {
+  for (const pts of lines) for (let i = 1, xs = pts.map((p) => p[0]), from = Math.min(...xs), to = Math.max(...xs), len = span(pts); i < pts.length; i++) {
     const [a, b] = pts[i - 1][0] < pts[i][0] ? [pts[i - 1], pts[i]] : [pts[i], pts[i - 1]];
     if (tooSteep(a, b)) continue;
-    const seg = { x0: a[0], y0: a[1], x1: b[0], m: (b[1] - a[1]) / (b[0] - a[0]), from, to };
+    const seg = { x0: a[0], y0: a[1], x1: b[0], m: (b[1] - a[1]) / (b[0] - a[0]), from, to, len };
     for (let c = Math.max(0, Math.floor(a[0] - 0.1)); c <= Math.min(L.w - 1, Math.floor(b[0] + 0.1)); c++) cols[c].push(seg);
   }
   const swings = lines.filter((pts) => hangs(L, pts)).map(([[x, y], end]) => ({ x, y, r: end[1] - y }));
   return { ...L, cols, swings };
 }
 
+const span = (pts) => pts.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
 export const tooSteep = (a, b) => Math.abs(b[1] - a[1]) > THREAD.maxSlope * Math.abs(b[0] - a[0]);
 
 export function newState(L, down = false) {
@@ -114,11 +115,11 @@ function launch(s, speed, ev) {
 // A long thread, drawn down near its middle and all the way, throws hardest.
 export function pullDepth(seg, x) { // how deep a full pull sinks the button, in tiles
   const at = Math.max(0, Math.min(1, (x - seg.from) / (seg.to - seg.from)));
-  return Math.min(1, 0.2 + 0.07 * (seg.to - seg.from)) * Math.max(0.15, 4 * at * (1 - at));
+  return Math.min(1, 0.2 + 0.07 * seg.len) * Math.max(0.15, 4 * at * (1 - at));
 }
 function pull(s) {
   const { from, to } = s.seg, at = (s.x - from) / (to - from), lean = Math.hypot(1, s.slope);
-  const full = Math.min(F.pullMax, F.pullMin + F.pullPerTile * (to - from) * Math.max(0, 4 * at * (1 - at)));
+  const full = Math.min(F.pullMax, F.pullMin + F.pullPerTile * s.seg.len * Math.max(0, 4 * at * (1 - at))); // the whole thread's length
   const v = full * (F.pullTap + (1 - F.pullTap) * s.charge);
   s.charge = 0;
   const vx = s.dir * F.speed + (v * s.slope) / lean;
