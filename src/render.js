@@ -12,7 +12,7 @@ export const THEMES = {
   attic: { sky: '#7d6892', far: '#5f4c78', near: '#b98d5f', body: '#4f6d8f', trim: '#f0c86a', hem: '#2e2442', weave: 'corduroy' },
   garden: { sky: '#f3a983', far: '#d77a6e', near: '#6f9a5c', body: '#7a5640', trim: '#b5dc72', hem: '#3b2a22' },
   wardrobe: { sky: '#2b3d63', far: '#3e5788', near: '#7288bb', body: '#c9a37b', trim: '#ef8fa8', hem: '#1a2440', weave: 'denim' },
-  pocket: { sky: '#3d5a80', far: '#5a7ba6', near: '#9fb4d0', body: '#2f4a73', trim: '#e9c46a', hem: '#1d2f4d', weave: 'denim' },
+  pocket: { sky: '#d8c9a8', far: '#b9a77f', near: '#8ca07a', body: '#4f6b4a', trim: '#f2c14e', hem: '#2c3a2a', weave: 'corduroy' }, // an olive tweed coat: not the wardrobe's blue denim
   quilt: { sky: '#f2d7c9', far: '#e6b8a2', near: '#c98b8b', body: '#6f8f72', trim: '#f4e1a1', hem: '#4a3b3b' },
   music: { sky: '#6b2f5c', far: '#93406f', near: '#4a2147', body: '#2f7376', trim: '#e9bd55', hem: '#2a1330', weave: 'corduroy', scene: 'stage' },
 };
@@ -177,7 +177,7 @@ export function makeStage(L, u) {
     g.fillStyle = '#fff8e6'; g.fillText(word, x, y);
   });
   if (L.home) drawHome(g, u, L.goal, L.home);
-  L.pegs.forEach(([x, y]) => drawPeg(g, u, x, y, t));
+  L.pegs.forEach(([x, y]) => drawPeg(g, u, x, y));
   L.pins.forEach((p) => drawPin(g, u, p));
 
   const runs = (test) => { // neighbouring cells of a row joined into strips
@@ -187,6 +187,13 @@ export function makeStage(L, u) {
     }
     return out;
   };
+  for (let x = 0; x < L.w; x++) { // pits: columns open at the bottom fade to dark, so a hole reads as a hole
+    if (cellAt(L, x, L.h - 1) !== '.') continue;
+    const tops = [-1, 1].map((d) => { for (let k = x + d; k >= 0 && k < L.w; k += d) if (solid(k, L.h - 1)) { let y = L.h - 1; while (y > 0 && solid(k, y - 1)) y--; return y; } return L.h; });
+    const top = Math.min(...tops) - 0.3, grad = g.createLinearGradient(0, top, 0, L.h + 1);
+    grad.addColorStop(0, 'rgba(20,14,40,0)'); grad.addColorStop(0.45, 'rgba(20,14,40,.35)'); grad.addColorStop(1, 'rgba(20,14,40,.75)');
+    g.fillStyle = grad; g.fillRect(x - 0.02, top, 1.04, L.h + 1 - top);
+  }
   const body = new Path2D();
   runs(solid).forEach(([a, b, y]) => body.rect(a, y, b - a, y === L.h - 1 ? 2 : 1));
   shadow(g, u, 0.12, 0.35, 0.45);
@@ -223,49 +230,64 @@ export function makeStage(L, u) {
   return c;
 }
 
-// A felt pocket sewn on: each pair has its own colour. The button goes in at the top.
+// A felt pocket sewn on: each pair has its own colour and symbol. The button goes in at the top.
 const POCKETS = { 1: '#e07b3c', 2: '#5aa55a', 3: '#9b6fc4', 4: '#d94f7a' };
 function drawPocket(g, u, { x, y, id }) {
-  const c = POCKETS[id], w = 0.5, top = -0.42, bottom = 0.48;
+  const c = POCKETS[id], w = 0.68, top = -0.58, bottom = 0.6;
   g.save(); g.translate(x, y);
-  const shape = () => { g.beginPath(); g.moveTo(-w, top); g.lineTo(w, top); g.lineTo(w, bottom - 0.2); g.quadraticCurveTo(w, bottom, w - 0.2, bottom); g.lineTo(-w + 0.2, bottom); g.quadraticCurveTo(-w, bottom, -w, bottom - 0.2); g.closePath(); };
-  shadow(g, u, 0.06, 0.15, 0.45); shape(); g.fillStyle = fabric(c, 'denim'); g.fill(); noShadow(g);
-  g.fillStyle = shade(c, -70); g.beginPath(); g.ellipse(0, top + 0.02, w * 0.9, 0.12, 0, 0, Math.PI); g.fill(); // the opening
-  g.setLineDash([0.1, 0.08]); g.strokeStyle = shade(c, 70); g.lineWidth = 0.045;
-  g.beginPath(); g.moveTo(-w + 0.09, top + 0.16); g.lineTo(-w + 0.09, bottom - 0.2); g.quadraticCurveTo(-w + 0.09, bottom - 0.09, -w + 0.2, bottom - 0.09); g.lineTo(w - 0.2, bottom - 0.09); g.quadraticCurveTo(w - 0.09, bottom - 0.09, w - 0.09, bottom - 0.2); g.lineTo(w - 0.09, top + 0.16); g.stroke();
+  const shape = () => { g.beginPath(); g.moveTo(-w, top); g.lineTo(w, top); g.lineTo(w, bottom - 0.25); g.quadraticCurveTo(w, bottom, w - 0.25, bottom); g.lineTo(-w + 0.25, bottom); g.quadraticCurveTo(-w, bottom, -w, bottom - 0.25); g.closePath(); };
+  shadow(g, u, 0.07, 0.18, 0.5); shape(); g.fillStyle = INK; g.fill(); noShadow(g);
+  g.save(); g.scale(0.93, 0.94); shape(); g.fillStyle = fabric(c, 'felt'); g.fill(); g.restore();
+  g.fillStyle = shadeHex(c, -95); g.beginPath(); g.moveTo(-w * 0.86, top + 0.04); g.quadraticCurveTo(0, top + 0.42, w * 0.86, top + 0.04); g.closePath(); g.fill(); // the open mouth, dark inside
+  g.strokeStyle = shadeHex(c, 60); g.lineWidth = 0.06; g.beginPath(); g.moveTo(-w * 0.86, top + 0.04); g.quadraticCurveTo(0, top + 0.42, w * 0.86, top + 0.04); g.stroke();
+  g.setLineDash([0.1, 0.08]); g.strokeStyle = '#fff3d6'; g.lineWidth = 0.045;
+  g.beginPath(); g.moveTo(-w + 0.14, top + 0.12); g.lineTo(-w + 0.14, bottom - 0.25); g.quadraticCurveTo(-w + 0.14, bottom - 0.13, -w + 0.27, bottom - 0.13); g.lineTo(w - 0.27, bottom - 0.13); g.quadraticCurveTo(w - 0.14, bottom - 0.13, w - 0.14, bottom - 0.25); g.lineTo(w - 0.14, top + 0.12); g.stroke();
   g.setLineDash([]);
-  g.fillStyle = shade(c, 90); for (let i = 0; i < Number(id); i++) { g.beginPath(); g.arc((i - (Number(id) - 1) / 2) * 0.18, 0.15, 0.055, 0, 7); g.fill(); } // dots say which pair
+  g.fillStyle = '#fff3d6'; g.translate(0, 0.2); const s2 = 0.2; g.beginPath(); // which pair: heart, star, moon, flower
+  if (id === '1') { g.moveTo(0, s2); g.bezierCurveTo(-s2 * 1.6, -s2 * 0.2, -s2 * 0.6, -s2 * 1.3, 0, -s2 * 0.45); g.bezierCurveTo(s2 * 0.6, -s2 * 1.3, s2 * 1.6, -s2 * 0.2, 0, s2); }
+  else if (id === '2') for (let i = 0; i < 10; i++) { const rr = i % 2 ? s2 * 0.45 : s2 * 1.05, a = (i * Math.PI) / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  else if (id === '3') { g.arc(0, 0, s2, 0.6, Math.PI * 2 - 0.6); g.arc(s2 * 0.45, 0, s2 * 0.75, Math.PI * 2 - 0.9, 0.9, true); }
+  else for (let i = 0; i < 5; i++) { const a = i * 1.257; g.moveTo(Math.cos(a) * s2 * 0.55 + s2 * 0.42, Math.sin(a) * s2 * 0.55); g.arc(Math.cos(a) * s2 * 0.55, Math.sin(a) * s2 * 0.55, s2 * 0.42, 0, 7); }
+  g.fill();
   g.restore();
 }
 
-// Zipped cloth: a panel with a zipper down its middle, which opens out once the pull is touched. k: seconds since, or -1.
+// Zipped cloth: two panels of tape joined by bright metal teeth, which open out once the pull is touched. k: seconds since, or -1.
 function drawZips(g, L, k, t) {
   const open = k < 0 ? 0 : Math.min(1, k / 0.35);
   if (open >= 1) return;
-  const z = (x, y) => cellAt(L, x, y) === 'z', panel = shadeHex(t.body, 28);
+  const z = (x, y) => cellAt(L, x, y) === 'z', tape = shadeHex(t.body, -80);
   g.globalAlpha = 1 - open;
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     if (!z(x, y)) continue;
     const up = z(x, y - 1) || z(x, y + 1), spread = open * 0.5;
-    g.fillStyle = fabric(panel, 'denim');
+    g.fillStyle = fabric(tape, 'denim');
     if (up) { g.fillRect(x - spread, y, 0.5, 1.02); g.fillRect(x + 0.5 + spread, y, 0.5, 1.02); }
     else { g.fillRect(x, y - spread, 1.02, 0.5); g.fillRect(x, y + 0.5 + spread, 1.02, 0.5); }
-    for (let i = 0; i < 4; i++) { // the teeth
-      g.fillStyle = i % 2 ? '#c6ccd8' : '#e8ebf1';
-      if (up) g.fillRect(x + 0.5 + (i % 2 ? spread : -spread) - (i % 2 ? 0 : 0.14), y + i * 0.25 + 0.04, 0.14, 0.17);
-      else g.fillRect(x + i * 0.25 + 0.04, y + 0.5 + (i % 2 ? spread : -spread) - (i % 2 ? 0 : 0.14), 0.17, 0.14);
+    g.strokeStyle = shadeHex(tape, 50); g.lineWidth = 0.04; g.setLineDash([0.1, 0.08]); // stitched edges of the tape
+    g.beginPath(); if (up) { g.moveTo(x + 0.1 - spread, y); g.lineTo(x + 0.1 - spread, y + 1); g.moveTo(x + 0.9 + spread, y); g.lineTo(x + 0.9 + spread, y + 1); } else { g.moveTo(x, y + 0.1 - spread); g.lineTo(x + 1, y + 0.1 - spread); g.moveTo(x, y + 0.9 + spread); g.lineTo(x + 1, y + 0.9 + spread); } g.stroke(); g.setLineDash([]);
+    for (let i = 0; i < 5; i++) { // the teeth: interlocking metal, alternating sides
+      const side = i % 2 ? 1 : -1, off = side * spread, along = i * 0.2 + 0.02;
+      g.fillStyle = INK;
+      if (up) g.fillRect(x + 0.5 + off + (side > 0 ? -0.04 : -0.2), y + along - 0.01, 0.24, 0.18);
+      else g.fillRect(x + along - 0.01, y + 0.5 + off + (side > 0 ? -0.04 : -0.2), 0.18, 0.24);
+      g.fillStyle = side > 0 ? '#d9dde6' : '#f4f6fa';
+      if (up) g.fillRect(x + 0.5 + off + (side > 0 ? -0.02 : -0.18), y + along + 0.01, 0.2, 0.14);
+      else g.fillRect(x + along + 0.01, y + 0.5 + off + (side > 0 ? -0.02 : -0.18), 0.14, 0.2);
     }
   }
   g.globalAlpha = 1;
 }
 
-function drawPull(g, [x, y], now) { // the zipper pull, swinging a little
-  g.save(); g.translate(x, y - 0.5); g.rotate(Math.sin(now * 2.5) * 0.25); g.scale(1.4, 1.4);
-  line(g, '#8c93a3', 0.06, [0, 0], [0, 0.18]);
-  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.2, 0.14, 0.4, 0.66, 0.16); g.fill();
-  g.fillStyle = '#d9dde6'; g.beginPath(); g.roundRect(-0.16, 0.18, 0.32, 0.58, 0.13); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-0.1, 0.22, 0.06, 0.4, 0.03); g.fill();
-  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.06, 0.6, 0.12, 0.1, 0.05); g.fill();
+function drawPull(g, [x, y], now) { // the zipper pull: a metal slider and a ring with a felt tag, swinging a little
+  g.save(); g.translate(x, y - 0.55); g.rotate(Math.sin(now * 2.5) * 0.25);
+  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.22, -0.12, 0.44, 0.3, 0.08); g.fill();
+  g.fillStyle = '#e8ebf1'; g.beginPath(); g.roundRect(-0.18, -0.08, 0.36, 0.22, 0.06); g.fill();
+  g.strokeStyle = INK; g.lineWidth = 0.13; g.beginPath(); g.arc(0, 0.42, 0.2, 0, 7); g.stroke();
+  g.strokeStyle = '#d9dde6'; g.lineWidth = 0.08; g.beginPath(); g.arc(0, 0.42, 0.2, 0, 7); g.stroke();
+  g.fillStyle = INK; g.beginPath(); g.roundRect(-0.2, 0.62, 0.4, 0.42, 0.1); g.fill();
+  g.fillStyle = YARN; g.beginPath(); g.roundRect(-0.16, 0.66, 0.32, 0.34, 0.08); g.fill();
+  g.setLineDash([0.06, 0.05]); g.strokeStyle = '#ffd2dc'; g.lineWidth = 0.03; g.beginPath(); g.roundRect(-0.11, 0.71, 0.22, 0.24, 0.05); g.stroke(); g.setLineDash([]);
   g.restore();
 }
 
@@ -295,12 +317,14 @@ function strawTrim(g, u, a, b, y, t) { // a thick fringe of hay instead of felt
   line(g, shade(t.trim, 20), 0.07, [a, y + 0.04], [b, y + 0.04]);
 }
 
-function drawPeg(g, u, x, y, t) {
-  shadow(g, u, 0.07, 0.16, 0.5); g.fillStyle = fabric(t.far, 'felt'); g.beginPath(); g.arc(x, y, 0.5, 0, 7); g.fill();
-  noShadow(g); g.setLineDash([0.12, 0.12]); g.strokeStyle = shade(t.far, 80); g.lineWidth = 0.05; g.beginPath(); g.arc(x, y, 0.4, 0, 7); g.stroke(); g.setLineDash([]);
-  g.fillStyle = INK; g.beginPath(); g.arc(x, y, 0.23, 0, 7); g.fill();
-  g.fillStyle = '#e8edf5'; g.beginPath(); g.arc(x, y, 0.17, 0, 7); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 0.05, y - 0.06, 0.06, 0, 7); g.fill();
+function drawPeg(g, u, x, y) { // the same bright brass knob in every chapter, so a peg reads as a peg
+  g.fillStyle = 'rgba(255,248,225,.45)'; g.beginPath(); g.arc(x, y, 0.5, 0, 7); g.fill(); // a pale halo
+  g.setLineDash([0.1, 0.09]); g.strokeStyle = '#fff3d6'; g.lineWidth = 0.05; g.beginPath(); g.arc(x, y, 0.44, 0, 7); g.stroke(); g.setLineDash([]);
+  shadow(g, u, 0.06, 0.12, 0.55);
+  g.fillStyle = INK; g.beginPath(); g.arc(x, y, 0.27, 0, 7); g.fill(); noShadow(g);
+  g.fillStyle = '#e9b949'; g.beginPath(); g.arc(x, y, 0.22, 0, 7); g.fill();
+  g.fillStyle = '#c48a1f'; g.beginPath(); g.arc(x + 0.03, y + 0.04, 0.13, 0, 7); g.fill();
+  g.fillStyle = '#fff6d0'; g.beginPath(); g.arc(x - 0.07, y - 0.07, 0.07, 0, 7); g.fill();
 }
 
 function drawPin(g, u, { x, y, c }) {
@@ -348,6 +372,9 @@ function drawButton(g, x, y, r, angle, face) {
   g.save(); g.translate(x, y);
   g.fillStyle = INK; g.beginPath(); g.arc(0, 0, r * 1.12, 0, 7); g.fill();
   g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  if (face) { // a pale edge outside the dark one: the hero parts from any ground, gold and tan too
+    g.strokeStyle = 'rgba(255,250,235,.8)'; g.lineWidth = r * 0.1; g.beginPath(); g.arc(0, 0, r * 1.17, 0, 7); g.stroke();
+  }
   if (face) { // the hero: its own ring and holes in a quiet gold just off the button's, so the face is what you see
     g.strokeStyle = '#e8a733'; g.lineWidth = r * 0.12; g.beginPath(); g.arc(0, 0, r * 0.7, 0, 7); g.stroke();
     g.strokeStyle = '#ffe9a8'; g.lineWidth = r * 0.16; g.beginPath(); g.arc(0, 0, r * 0.86, 3.5, 5.1); g.stroke();
@@ -498,9 +525,10 @@ export function draw(g, view) {
   }
   if (raw?.length > 1) yarn(g, raw, 0.2);
   g.restore();
-  for (const [x, y] of marks) { line(g, '#fff3d6', 0.1, [x - 0.2, y - 0.2], [x + 0.2, y + 0.2]); line(g, '#fff3d6', 0.1, [x + 0.2, y - 0.2], [x - 0.2, y + 0.2]); }
+  g.globalAlpha = 0.7; for (const [x, y] of marks) { line(g, YARN, 0.08, [x - 0.14, y - 0.14], [x + 0.14, y + 0.14]); line(g, YARN, 0.08, [x + 0.14, y - 0.14], [x - 0.14, y + 0.14]); } g.globalAlpha = 1; // where you fell: a cross-stitch
 
   drawZips(g, L, view.zip ?? -1, t);
+  if (L.zips.length && !L.home && (view.zip ?? -1) < 0.35) drawButtonhole(g, stageUnit, L.goal); // the basket stays in front of a zipper
   if ((view.zip ?? -1) < 0) L.zips.forEach((p) => drawPull(g, p, now));
   L.spoolsAt.forEach((p, i) => drawSpool(g, p, (view.spools ?? 0) >> i & 1, now));
   L.stars.forEach(([x, y], i) => { if (!(got >> i & 1)) sequin(g, x, y + Math.sin(now * 2.4 + i * 2) * 0.07, now + i); });
@@ -514,7 +542,7 @@ export function draw(g, view) {
     g.save();
     if (hero.sink != null) { g.beginPath(); g.rect(hero.x - 3, hero.sink - 6, 6, 6); g.clip(); } // dropping into the basket, behind its rim
     g.translate(hero.x, hero.y + SIZE - lift); g.scale((1 + hero.squash) * pop, (1 - hero.squash) * pop);
-    drawButton(g, 0, -0.42, 0.42, hero.angle, hero.face); g.restore();
+    drawButton(g, 0, -0.47, 0.47, hero.angle, hero.face); g.restore();
   }
   if (ghost) { g.save(); g.translate(ghost.x, ghost.y); g.globalAlpha = Math.min(1, ghost.life * 3); drawButton(g, 0, 0, 0.42, ghost.angle, { mood: 'scared', dir: ghost.dir }); g.restore(); }
   for (const ring of rings) { // a stitched ring that opens out: stars, the goal, coming back
@@ -557,7 +585,7 @@ function back(g, { L, W, H, dpr, cam, backdrop, stage, stageUnit }, { left, righ
   g.translate(cam.sx, cam.sy); g.scale(cam.scale, cam.scale); g.translate(-cam.x, -cam.y);
   g.lineCap = 'round';
   g.drawImage(stage, -1, -1, stage.width / stageUnit, stage.height / stageUnit);
-  g.fillStyle = fabric(t.body, t.weave || 'linen'); // the sides are walls of the same cloth
+  g.fillStyle = fabric(shadeHex(t.body, -38), t.weave || 'linen'); // the sides: the same cloth, darker, so they don't pass for ground
   if (left < 0) g.fillRect(left, top, -left, bottom - top);
   if (right > L.w) g.fillRect(L.w, top, right - L.w, bottom - top);
   g.setLineDash([0.4, 0.3]);
@@ -689,7 +717,7 @@ function bakeTitle(p, W, H, dpr, ground, path) {
   g = canvas(1, 1).getContext('2d');
   g.font = TITLE_FONT(10);
   const words = X / Y < 1.1 ? ['Loose', 'Button'] : ['Loose Button'], widest = Math.max(...words.map((w) => g.measureText(w).width));
-  const size = Math.min(3.1, (X * 0.78) / widest * 10, Y * (words.length > 1 ? 0.11 : 0.15)), w = (widest * size) / 10 + size * 1.3, h = size * (words.length * 1.05 + 0.6);
+  const size = Math.min(3.1, (X * 0.88) / (widest / 10 + 1.3), Y * (words.length > 1 ? 0.11 : 0.15)), w = (widest * size) / 10 + size * 1.3, h = size * (words.length * 1.05 + 0.6); // never wider than the screen
   const cy = Math.min(Y * 0.3, Y * 0.44 - h / 2 - 0.3) + 0.4, pad = 1;
   const c = canvas((w + pad * 2) * u * dpr, (h + pad * 2) * u * dpr);
   g = c.getContext('2d');

@@ -55,7 +55,7 @@ function show(next) {
       LEVELS.forEach((level, i) => {
         if (level.chapter !== c) return;
         const b = document.createElement('button'), best = saved.best[level.name];
-        b.className = best ? 'done' : ''; b.textContent = number(i);
+        b.className = best ? 'done' : i === firstOpen() && LEVELS.some((l) => saved.best[l.name]) ? 'next' : ''; b.textContent = number(i);
         if (best) b.append(Object.assign(document.createElement('small'), { textContent: starRow(best.stars) }));
         b.setAttribute('aria-label', `${title}, level ${number(i)}, ${level.name}${best ? `, ${best.stars || 0} of 3 stars` : ''}`);
         b.onclick = () => { wake(); open(i); };
@@ -308,7 +308,8 @@ function room() { // the part of the screen the buttons leave free
   return { x: 6, y, w: W - 12, h: H - y - Math.max(12, b) - 92 };
 }
 const fit = () => { const r = room(); return Math.min(r.w / bare.w, r.h / bare.h); };
-const runScale = () => (fit() >= 20 ? fit() : Math.max(fit(), Math.min(40, W / 14, H / 10))); // zoom in only on small tiles
+// Sewing shows the whole level; rolling comes in closer, and never so far out that the button is smaller than about 40 pixels.
+const runScale = () => Math.min(Math.max(fit() * 1.3, Math.min(46, W / 13, H / 8.5)), fit() * 2.2);
 function scenery() {
   stageUnit = Math.round(Math.min(runScale() * dpr, 96, Math.sqrt(9e6 / ((bare.w + 2) * (bare.h + 2)))));
   stage = makeStage(bare, stageUnit); backdrop = makeBackdrop(bare, Math.max(0, index), W, H, dpr);

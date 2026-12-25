@@ -45,3 +45,10 @@ See `docs/queue.md`. First: the user plays, especially pulling and chapters 4 to
 
 ## Open decisions
 - Six older levels break the 26-30 by 15-18 size rule (First stitch, Short thread, Needlework too short; Up the seam, Home, Scarecrow too tall).
+
+## Art judge fixes (after the first run of docs/art-judge.md)
+- Rolling zooms in (`runScale`: 1.3× the sewing fit, the button at least about 40 px); sewing still shows the whole level. Zoom while sewing not done (pinch would clash with drawing).
+- Hero 12% bigger with a pale outer edge, so it parts from gold and tan grounds. Pegs: one brass knob with a halo in every chapter. Pits fade to dark; side walls are darker than ground.
+- Zipper: dark tape, metal teeth; pull is a slider, ring and felt tag; the basket draws in front of a zipper. Pockets: bigger, an open mouth, a symbol per pair (heart, star, moon, flower).
+- Coat pocket palette is now olive corduroy (was the wardrobe's denim). Death marks are small yarn cross-stitches.
+- Hints pop in solid. Phone: stars and time in pills, level name hidden while rolling. Levels: the next level is ringed, the list fades at the bottom. Title sign capped to the screen width.

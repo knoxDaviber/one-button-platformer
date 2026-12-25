@@ -36,7 +36,7 @@
   #bottom { bottom: max(12px, var(--b)); left: 12px; right: 12px; justify-content: center; flex-wrap: wrap; pointer-events: none; }
   #bottom button { pointer-events: auto; }
   #tip { width: 100%; text-align: center; font-size: 16px; }
-  #thread { width: 128px; height: 48px; position: relative; border-radius: 14px; background: #2b2540cc; padding: 25px 10px 0; color: #fff; }
+  #thread { width: 128px; height: 48px; position: relative; border-radius: 14px; background: #2b2540e6; box-shadow: 0 0 0 2px #fff3d666; padding: 25px 10px 0; color: #fff; }
   #thread span { position: absolute; top: 3px; left: 10px; font-size: 14px; }
   #thread i { display: block; height: 12px; border-radius: 6px; background: repeating-linear-gradient(115deg, #e2476c 0 5px, #ff9db2 5px 7px); }
   [data-mode=sew] :is(#top, #bottom), [data-mode=run] #top, [data-mode=won] #top { display: flex; }
@@ -54,6 +54,9 @@
   #won-stars { font-size: 44px; line-height: 1; color: #e0940f; }
   #levels button { width: 60px; height: 60px; border-radius: 50%; padding: 0; font-size: 22px; line-height: 1; background: #d9c6a3; outline-color: #a88f63; }
   #levels .done { background: var(--gold); outline-color: #a8700f; }
+  #levels .next { background: #fff3d6; outline: 3px solid var(--yarn); outline-offset: 2px; animation: breathe 2.4s ease-in-out infinite; } /* where Continue goes */
+  #menu::after { content: ''; position: sticky; display: block; bottom: -24px; height: 44px; margin: -20px -24px -24px; pointer-events: none;
+    background: linear-gradient(#fff3d600, var(--cream) 80%); } /* more below: the list fades out instead of being cut */
   .row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
   /* the title: the scene is drawn on the canvas, these sit on top of it. --label is where the felt label ends. */
   #title { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: flex-start; pointer-events: none;
@@ -88,9 +91,9 @@
   #party { z-index: 5; pointer-events: none; }
   #note { position: fixed; left: 0; right: 0; top: 74px; margin: auto; width: fit-content; max-width: 90vw; padding: 10px 18px; z-index: 4; pointer-events: none;
     background: var(--cream); border-radius: 14px; outline: 2px dashed var(--yarn); outline-offset: -6px; box-shadow: 0 4px 14px #140e2880; text-align: center;
-    transition: opacity .3s, transform .3s; }
+    transition: transform .28s cubic-bezier(.3, 1.6, .5, 1), opacity .1s; }
   :is([data-mode=menu], [data-mode=won], [data-mode=title]) #note { display: none; }
-  #note.away { opacity: 0; transform: translateY(-12px); }
+  #note.away { opacity: 0; transform: scale(.8); transition: transform .2s, opacity .2s; } /* pops in solid, never half-see-through over busy art */
   .nudge { animation: nudge .9s ease-in-out 4; }
   @keyframes nudge { 50% { transform: scale(1.18); box-shadow: 0 0 0 5px var(--gold), 0 3px 8px #140e2866; } }
   @media (min-width: 720px) and (min-height: 480px) { /* wide screens: a chapter fits on one row */
@@ -100,7 +103,10 @@
   }
   @media (max-height: 479px) { /* phone on its side: buttons go to the edges, the level keeps the height */
     #top { flex-direction: column; align-items: flex-start; right: auto; }
-    #name { position: fixed; left: calc(max(8px, var(--l)) + 56px); bottom: 4px; font-size: 15px; }
+    #name { position: fixed; left: calc(max(8px, var(--l)) + 56px); bottom: 4px; font-size: 13px; padding: 3px 10px; border-radius: 999px; background: #2b2540cc; text-shadow: none; flex: none; }
+    [data-mode=run] #name { display: none; }
+    #stars, #time { position: fixed; right: max(8px, var(--r)); font-size: 14px; padding: 3px 10px; border-radius: 999px; background: #2b2540cc; text-shadow: none; }
+    #stars { top: max(6px, var(--t)); } #time { top: calc(max(6px, var(--t)) + 30px); }
     #rules { position: fixed; left: calc(max(8px, var(--l)) + 56px); top: max(6px, var(--t)); font-size: 12px; }
     [data-mode=run] #rules { display: none; } /* a thumb taps there while rolling */
     [data-mode=run] :is(#home, #mute) { display: none; } /* a left thumb taps here while rolling */
