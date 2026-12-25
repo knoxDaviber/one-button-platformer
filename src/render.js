@@ -366,9 +366,9 @@ function drawButton(g, x, y, r, angle, face) {
 }
 
 // The button's face: it looks where it rolls, blinks, and shows how it feels. mood: look, scared, happy, strain.
-// Drawn twice: first a cream halo round every part (halo), then the face itself, so it reads on the busy button.
+// Drawn twice: first a thin, soft cream edge round every part (halo), then the face itself, so it reads on the button.
 function drawFace(g, r, { dir = 1, mood = 'look', blink = false }, halo) {
-  const ex = r * 0.3, ey = -r * 0.08, look = dir * r * 0.1, eye = r * 0.16, rim = halo ? r * 0.13 : 0, cream = '#fff8e6';
+  const ex = r * 0.3, ey = -r * 0.08, look = dir * r * 0.1, eye = r * 0.16, rim = halo ? r * 0.045 : 0, cream = 'rgba(255,248,230,.7)';
   const line = (w, path) => { g.lineWidth = w + rim * 2; g.strokeStyle = halo ? cream : INK; path(); g.stroke(); };
   const blob = (color, path) => { path(); if (halo) { g.lineWidth = rim * 2; g.strokeStyle = cream; g.stroke(); } else { g.fillStyle = color; g.fill(); } };
   g.lineCap = 'round'; g.lineJoin = 'round';
